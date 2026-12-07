@@ -60,6 +60,7 @@ export default function RootLayout() {
         <Stack.Screen name="admin" options={{ title: "Modo administrador" }} />
         <Stack.Screen name="consentimiento" options={{ headerShown: false }} />
         <Stack.Screen name="perfil-salud" options={{ title: "Mi perfil de salud" }} />
+        <Stack.Screen name="yo-ahora" options={{ title: "Yo ahora" }} />
       </Stack>
     </ThemeProvider>
   );

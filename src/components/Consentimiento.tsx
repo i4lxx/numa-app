@@ -80,7 +80,7 @@ export default function Consentimiento({ onAceptar, textoBoton, guardando, inici
         marcada={salud}
         onPress={() => setSalud(!salud)}
         titulo="Usar mis datos de salud"
-        detalle="Doy mi consentimiento expreso para que Numa guarde mis padecimientos, sexo, edad, peso y altura y me muestre recomendaciones generales. Si no lo marcas, no te los pediremos."
+        detalle="Doy mi consentimiento expreso para que Numa guarde mis padecimientos, sexo, edad, peso y altura, lea los datos de mi reloj si lo conecto, y me muestre recomendaciones generales. Si no lo marcas, no te los pediremos."
       />
 
       <Casilla

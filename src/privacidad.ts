@@ -7,6 +7,6 @@
  * a cada usuario que lo acepte (así lo pide la LFPDPPP 2025 cuando hay
  * finalidades nuevas).
  */
-export const PRIVACIDAD_VERSION = "2026-12-07";
+export const PRIVACIDAD_VERSION = "2026-12-07-reloj";
 
 export const CORREO_CONTACTO = "numa.luisleon@gmail.com";
