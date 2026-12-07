@@ -11,16 +11,21 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import * as Notifications from "expo-notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  borrarTodo,
   cambiarTipoUsuario,
   guardarApiKey,
   obtenerPerfil,
+  Perfil,
   TipoUsuario,
 } from "../db/database";
+import { PADECIMIENTOS } from "../recomendaciones";
 import Ayuda from "../components/Ayuda";
 import { revisarActualizaciones } from "../actualizaciones";
 import { guardarVoz, hablar, vozActivada } from "../notificaciones";
-import { registrarEvento } from "../analytics";
+import { detenerAnalytics, registrarEvento } from "../analytics";
 
 const TIPOS: { valor: TipoUsuario; etiqueta: string }[] = [
   { valor: "estudiante", etiqueta: "🎓 Estudiante" },
@@ -29,17 +34,37 @@ const TIPOS: { valor: TipoUsuario; etiqueta: string }[] = [
   { valor: "cuidador", etiqueta: "🤝 Cuidador" },
 ];
 
+function resumenSalud(perfil: Perfil | null) {
+  if (!perfil?.consentimiento_salud) return "Sin permiso para datos de salud";
+  if (!perfil.salud) return "Aún no lo llenas";
+  const s = perfil.salud;
+  const nombres = s.padecimientos
+    .map((id) => PADECIMIENTOS.find((p) => p.id === id)?.nombre)
+    .filter(Boolean) as string[];
+  if (s.padecimiento_otro) nombres.push(s.padecimiento_otro);
+  const partes = [
+    s.edad ? `${s.edad} años` : null,
+    s.peso_kg ? `${s.peso_kg} kg` : null,
+    s.altura_cm ? `${s.altura_cm} cm` : null,
+  ].filter(Boolean);
+  return `${partes.join(" · ")}${partes.length ? "\n" : ""}${
+    nombres.length ? nombres.join(", ") : "Sin padecimientos"
+  }`;
+}
+
 export default function AjustesScreen() {
   const router = useRouter();
   const [apiKey, setApiKey] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [voz, setVoz] = useState(false);
   const [tipo, setTipo] = useState<TipoUsuario | null>(null);
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
         const perfil = await obtenerPerfil();
+        setPerfil(perfil);
         setApiKey(perfil?.openrouter_api_key || "");
         setTipo(perfil?.tipo_usuario || null);
         setVoz(await vozActivada());
@@ -61,6 +86,29 @@ export default function AjustesScreen() {
     if (activa) hablar("Listo, ahora te avisaré en voz alta.");
   }
 
+  function handleBorrarTodo() {
+    Alert.alert(
+      "¿Borrar todos tus datos?",
+      "Se eliminarán tu perfil, medicamentos, citas, personas a cargo, historial y recordatorios de este celular. No se puede deshacer.\n\nLas citas que ya estén en el calendario de tu celular se quedan ahí; bórralas desde tu calendario si quieres.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Borrar todo",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await Notifications.cancelAllScheduledNotificationsAsync();
+            } catch {}
+            await borrarTodo();
+            await AsyncStorage.clear();
+            detenerAnalytics();
+            router.replace("/onboarding");
+          },
+        },
+      ]
+    );
+  }
+
   async function handleTipo(t: TipoUsuario) {
     setTipo(t);
     await cambiarTipoUsuario(t);
@@ -76,8 +124,28 @@ export default function AjustesScreen() {
       <Ayuda
         screenKey="ajustes"
         titulo="⚙️ Ajustes"
-        texto="Aquí eliges si Numa te avisa en voz alta, tu tipo de perfil (si cuidas a alguien, elige Cuidador) y guardas tu clave de OpenRouter para que Numa lea recetas y entienda el chat."
+        texto="Aquí cambias tu perfil de salud y tus permisos de privacidad, eliges si Numa te avisa en voz alta, tu tipo de perfil (si cuidas a alguien, elige Cuidador) y guardas tu clave de OpenRouter para que Numa lea recetas y entienda el chat."
       />
+
+      <Pressable style={styles.fila} onPress={() => router.push("/perfil-salud")}>
+        <Text style={styles.filaEmoji}>🩺</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.filaTitulo}>Mi perfil de salud</Text>
+          <Text style={styles.filaDetalle}>{resumenSalud(perfil)}</Text>
+        </View>
+        <Text style={styles.flecha}>›</Text>
+      </Pressable>
+      <Pressable style={[styles.fila, { marginBottom: 24 }]} onPress={() => router.push("/consentimiento")}>
+        <Text style={styles.filaEmoji}>🔒</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.filaTitulo}>Permisos de privacidad</Text>
+          <Text style={styles.filaDetalle}>
+            Datos de salud: {perfil?.consentimiento_salud ? "sí" : "no"} · Estadísticas:{" "}
+            {perfil?.analytics_permitido ? "sí" : "no"}
+          </Text>
+        </View>
+        <Text style={styles.flecha}>›</Text>
+      </Pressable>
 
       <Text style={styles.label}>Avisos con voz</Text>
       <View style={styles.vozRow}>
@@ -143,6 +211,10 @@ export default function AjustesScreen() {
       <Pressable style={styles.updateButton} onPress={() => revisarActualizaciones(false)}>
         <Text style={styles.updateText}>🔄 Buscar actualizaciones</Text>
       </Pressable>
+
+      <Pressable style={styles.borrarButton} onPress={handleBorrarTodo}>
+        <Text style={styles.borrarText}>🗑️ Borrar todos mis datos</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -192,5 +264,26 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: "center",
   },
+  fila: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+  },
+  filaEmoji: { fontSize: 26, marginRight: 12 },
+  filaTitulo: { fontSize: 16, fontWeight: "700", color: "#222" },
+  filaDetalle: { fontSize: 14, color: "#555", marginTop: 2, lineHeight: 19 },
+  flecha: { fontSize: 26, color: "#BBB", marginLeft: 8 },
+  borrarButton: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#D64545",
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  borrarText: { color: "#D64545", fontWeight: "700", fontSize: 15 },
   updateText: { color: "#5B8DEF", fontWeight: "700", fontSize: 15 },
 });

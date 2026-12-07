@@ -6,26 +6,43 @@ const POSTHOG_HOST = "https://us.i.posthog.com";
 
 let cliente: PostHog | null = null;
 
-export function iniciarAnalytics(usuarioId: string, nombre: string, tipoUsuario?: string | null) {
+/**
+ * Solo se llama si el usuario ACEPTÓ las estadísticas en la pantalla de
+ * privacidad. Nunca se envían el nombre ni datos de salud: solo un id al
+ * azar y el tipo de usuario.
+ */
+export function iniciarAnalytics(usuarioId: string, tipoUsuario?: string | null) {
   if (cliente) return cliente;
 
   cliente = new PostHog(POSTHOG_API_KEY, {
     host: POSTHOG_HOST,
   });
+  // Por si antes lo había apagado y lo volvió a encender
+  cliente.optIn();
 
-  // Identifica este celular/usuario de forma anónima con el id que ya
-  // generamos en el onboarding (no es su nombre real, solo un id interno)
   cliente.identify(usuarioId, {
-    nombre_usuario: nombre,
     tipo_usuario: tipoUsuario || "sin_definir",
   });
 
   return cliente;
 }
 
+/** Apaga las estadísticas (cuando el usuario retira su permiso o borra sus datos). */
+export function detenerAnalytics() {
+  if (!cliente) return;
+  try {
+    cliente.optOut();
+    cliente.reset();
+  } catch (e) {
+    // no pasa nada si falla, de todos modos dejamos de mandar eventos
+  }
+  cliente = null;
+}
+
 /**
- * Registra un evento. Si analytics no se ha inicializado todavía
- * (por ejemplo, la app sigue cargando), no truena, solo lo ignora.
+ * Registra un evento. Si analytics no está activo (no dio permiso o la
+ * app sigue cargando), no truena, solo lo ignora.
+ * ⚠️ Nunca mandes aquí padecimientos, peso, medicamentos ni nada de salud.
  */
 export function registrarEvento(nombre: string, propiedades?: Record<string, any>) {
   if (!cliente) return;

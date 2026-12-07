@@ -7,10 +7,13 @@ import {
   listarMedicamentos,
   Medicamento,
   obtenerPerfil,
+  Perfil,
 } from "../db/database";
 import { registrarEvento } from "../analytics";
 import { activarAdmin, esAdmin } from "../admin";
 import Ayuda from "../components/Ayuda";
+import { PRIVACIDAD_VERSION } from "../privacidad";
+import { Recomendacion, recomendacionesDelDia } from "../recomendaciones";
 
 const MENU_ITEMS = [
   { label: "Chat con\nNuma", emoji: "💬", color: "#6C63FF", route: "/chat" },
@@ -34,6 +37,8 @@ export default function HomeScreen() {
   const [verPersonas, setVerPersonas] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [toques, setToques] = useState(0);
+  const [perfilActual, setPerfilActual] = useState<Perfil | null>(null);
+  const [recomendaciones, setRecomendaciones] = useState<Recomendacion[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -43,6 +48,15 @@ export default function HomeScreen() {
           router.replace("/onboarding");
           return;
         }
+        // Usuarios de versiones anteriores, o si cambió el aviso: pedir permiso otra vez
+        if (perfil.privacidad_version !== PRIVACIDAD_VERSION) {
+          router.replace("/consentimiento");
+          return;
+        }
+        setPerfilActual(perfil);
+        setRecomendaciones(
+          recomendacionesDelDia(perfil.consentimiento_salud ? perfil.salud : null)
+        );
         setNombre(perfil.nombre);
         setVerPersonas(perfil.tipo_usuario === "cuidador");
         setAdmin(await esAdmin());
@@ -122,6 +136,31 @@ export default function HomeScreen() {
         )}
       </View>
 
+      {/* ---- Recomendaciones personalizadas ---- */}
+      {perfilActual?.consentimiento_salud && !perfilActual.salud ? (
+        <Pressable style={styles.completarBox} onPress={() => router.push("/perfil-salud")}>
+          <Text style={styles.completarEmoji}>🩺</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.completarTitulo}>Completa tu perfil de salud</Text>
+            <Text style={styles.completarTexto}>
+              Así te doy consejos a tu medida, como cuánta agua tomar.
+            </Text>
+          </View>
+          <Text style={styles.completarFlecha}>›</Text>
+        </Pressable>
+      ) : null}
+
+      <View style={styles.recoBox}>
+        <Text style={styles.recoTitle}>Para ti hoy</Text>
+        {recomendaciones.map((r) => (
+          <View key={r.texto} style={styles.recoRow}>
+            <Text style={styles.recoIcon}>{r.emoji}</Text>
+            <Text style={styles.recoText}>{r.texto}</Text>
+          </View>
+        ))}
+        <Text style={styles.recoAviso}>Consejos generales. No sustituyen a tu médico.</Text>
+      </View>
+
       <View style={styles.grid}>
         {items.map((item) => (
           <Pressable
@@ -154,7 +193,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderRadius: 18,
     padding: 18,
-    marginBottom: 26,
+    marginBottom: 16,
     shadowColor: "#000",
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -173,6 +212,33 @@ const styles = StyleSheet.create({
   todayRow: { flexDirection: "row", alignItems: "center", paddingVertical: 6 },
   todayIcon: { fontSize: 16, marginRight: 10 },
   todayText: { fontSize: 15, color: "#222", flex: 1 },
+  completarBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFF6E5",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#F0C77A",
+    padding: 16,
+    marginBottom: 16,
+  },
+  completarEmoji: { fontSize: 30, marginRight: 12 },
+  completarTitulo: { fontSize: 16, fontWeight: "700", color: "#222" },
+  completarTexto: { fontSize: 14, color: "#444", marginTop: 2 },
+  completarFlecha: { fontSize: 28, color: "#C99A3A", marginLeft: 8 },
+  recoBox: { backgroundColor: "#EEF6FF", borderRadius: 18, padding: 18, marginBottom: 26 },
+  recoTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2F5FC4",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    marginBottom: 10,
+  },
+  recoRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 6 },
+  recoIcon: { fontSize: 18, marginRight: 10, marginTop: 1 },
+  recoText: { fontSize: 15, color: "#222", flex: 1, lineHeight: 21 },
+  recoAviso: { fontSize: 12, color: "#667", marginTop: 8, fontStyle: "italic" },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   card: {
     width: "48%",
