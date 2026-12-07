@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   Cita,
@@ -14,12 +14,15 @@ import { activarAdmin, esAdmin } from "../admin";
 import Ayuda from "../components/Ayuda";
 import { PRIVACIDAD_VERSION } from "../privacidad";
 import { Recomendacion, recomendacionesDelDia } from "../recomendaciones";
+import { leerYoAhora, ResultadoYoAhora } from "../yoAhora";
+import TarjetaYoAhora from "../components/TarjetaYoAhora";
 
 const MENU_ITEMS = [
   { label: "Chat con\nNuma", emoji: "💬", color: "#6C63FF", route: "/chat" },
   { label: "Administrar\nmedicamentos", emoji: "💊", color: "#5B8DEF", route: "/medicamentos" },
   { label: "Citas", emoji: "📅", color: "#4CAF93", route: "/citas" },
   { label: "Escanear\nreceta", emoji: "📷", color: "#F0A24B", route: "/escanear" },
+  { label: "Yo ahora", emoji: "⌚", color: "#D9534F", route: "/yo-ahora" },
   { label: "Seguimiento", emoji: "📈", color: "#E0708A", route: "/seguimiento" },
   { label: "Historial", emoji: "📋", color: "#B07CD8", route: "/historial" },
   { label: "Ajustes", emoji: "⚙️", color: "#999999", route: "/ajustes" },
@@ -39,6 +42,7 @@ export default function HomeScreen() {
   const [toques, setToques] = useState(0);
   const [perfilActual, setPerfilActual] = useState<Perfil | null>(null);
   const [recomendaciones, setRecomendaciones] = useState<Recomendacion[]>([]);
+  const [reloj, setReloj] = useState<ResultadoYoAhora | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -64,6 +68,14 @@ export default function HomeScreen() {
         setCitasHoy(await listarCitasDeHoy());
         setListo(true);
         registrarEvento("pantalla_vista", { pantalla: "inicio" });
+
+        // Datos del reloj: se cargan después para no frenar la pantalla.
+        // La tarjeta solo aparece si hay un reloj mandando signos vitales.
+        if (Platform.OS === "android" && perfil.consentimiento_salud) {
+          leerYoAhora().then(setReloj).catch(() => setReloj(null));
+        } else {
+          setReloj(null);
+        }
       })();
     }, [])
   );
@@ -84,9 +96,9 @@ export default function HomeScreen() {
   }
 
   const items = [
-    ...MENU_ITEMS.slice(0, 6),
+    ...MENU_ITEMS.slice(0, 7),
     ...(verPersonas ? [ITEM_PERSONAS] : []),
-    MENU_ITEMS[6],
+    MENU_ITEMS[7],
     ...(admin ? [ITEM_ADMIN] : []),
   ];
 
@@ -135,6 +147,8 @@ export default function HomeScreen() {
           </>
         )}
       </View>
+
+      <TarjetaYoAhora datos={reloj} />
 
       {/* ---- Recomendaciones personalizadas ---- */}
       {perfilActual?.consentimiento_salud && !perfilActual.salud ? (
