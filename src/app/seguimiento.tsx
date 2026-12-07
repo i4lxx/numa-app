@@ -61,7 +61,7 @@ export default function SeguimientoScreen() {
     );
     await actualizarNotificacionMedicamento(med.id, notifId);
 
-    registrarEvento("toma_registrada", { medicamento: med.nombre });
+    registrarEvento("toma_registrada"); // sin nombre del medicamento (privacidad)
     if (notifId) registrarEvento("notificacion_programada", { tipo: "medicamento" });
 
     cargar();

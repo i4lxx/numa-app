@@ -68,6 +68,18 @@ export async function getDb() {
       "ALTER TABLE citas ADD COLUMN notification_id TEXT;",
       "ALTER TABLE citas ADD COLUMN calendario_evento_id TEXT;",
       "ALTER TABLE citas ADD COLUMN persona_id INTEGER;",
+      // v1.1: perfil de salud
+      "ALTER TABLE perfil ADD COLUMN sexo TEXT;",
+      "ALTER TABLE perfil ADD COLUMN anio_nacimiento INTEGER;",
+      "ALTER TABLE perfil ADD COLUMN peso_kg REAL;",
+      "ALTER TABLE perfil ADD COLUMN altura_cm REAL;",
+      "ALTER TABLE perfil ADD COLUMN padecimientos TEXT;", // JSON: ["diabetes_2", "artritis"]
+      "ALTER TABLE perfil ADD COLUMN padecimiento_otro TEXT;",
+      // v1.1: privacidad y consentimiento
+      "ALTER TABLE perfil ADD COLUMN privacidad_version TEXT;",
+      "ALTER TABLE perfil ADD COLUMN privacidad_aceptada_en TEXT;",
+      "ALTER TABLE perfil ADD COLUMN consentimiento_salud INTEGER DEFAULT 0;",
+      "ALTER TABLE perfil ADD COLUMN analytics_permitido INTEGER DEFAULT 0;",
     ];
     for (const sql of migraciones) {
       try {
@@ -84,38 +96,167 @@ export async function getDb() {
 
 export type TipoUsuario = "estudiante" | "adulto" | "adulto_mayor" | "cuidador";
 
+export type Sexo = "hombre" | "mujer" | "no_decir";
+
+export type DatosSalud = {
+  sexo: Sexo | null;
+  edad: number | null;
+  peso_kg: number | null;
+  altura_cm: number | null;
+  padecimientos: string[]; // ids de PADECIMIENTOS (ver recomendaciones.ts)
+  padecimiento_otro: string | null;
+};
+
+export type Consentimiento = {
+  privacidad_version: string;
+  consentimiento_salud: boolean;
+  analytics_permitido: boolean;
+};
+
 export type Perfil = {
   usuario_id: string;
   nombre: string;
   openrouter_api_key: string | null;
   tipo_usuario: TipoUsuario | null;
+  privacidad_version: string | null;
+  privacidad_aceptada_en: string | null;
+  consentimiento_salud: boolean;
+  analytics_permitido: boolean;
+  salud: DatosSalud | null; // null = todavía no llena su perfil de salud
 };
+
+type FilaPerfil = {
+  usuario_id: string;
+  nombre: string;
+  openrouter_api_key: string | null;
+  tipo_usuario: TipoUsuario | null;
+  sexo: Sexo | null;
+  anio_nacimiento: number | null;
+  peso_kg: number | null;
+  altura_cm: number | null;
+  padecimientos: string | null;
+  padecimiento_otro: string | null;
+  privacidad_version: string | null;
+  privacidad_aceptada_en: string | null;
+  consentimiento_salud: number | null;
+  analytics_permitido: number | null;
+};
+
+function filaAPerfil(f: FilaPerfil): Perfil {
+  let padecimientos: string[] = [];
+  try {
+    padecimientos = f.padecimientos ? JSON.parse(f.padecimientos) : [];
+  } catch {
+    padecimientos = [];
+  }
+
+  // Se considera "lleno" si ya eligió sexo o puso edad (aunque marque "ninguna" enfermedad)
+  const tieneSalud = f.sexo !== null || f.anio_nacimiento !== null;
+
+  return {
+    usuario_id: f.usuario_id,
+    nombre: f.nombre,
+    openrouter_api_key: f.openrouter_api_key,
+    tipo_usuario: f.tipo_usuario,
+    privacidad_version: f.privacidad_version,
+    privacidad_aceptada_en: f.privacidad_aceptada_en,
+    consentimiento_salud: f.consentimiento_salud === 1,
+    analytics_permitido: f.analytics_permitido === 1,
+    salud: tieneSalud
+      ? {
+          sexo: f.sexo,
+          edad: f.anio_nacimiento ? new Date().getFullYear() - f.anio_nacimiento : null,
+          peso_kg: f.peso_kg,
+          altura_cm: f.altura_cm,
+          padecimientos,
+          padecimiento_otro: f.padecimiento_otro,
+        }
+      : null,
+  };
+}
 
 export async function obtenerPerfil(): Promise<Perfil | null> {
   const db = await getDb();
-  const fila = await db.getFirstAsync<Perfil>(
-    "SELECT usuario_id, nombre, openrouter_api_key, tipo_usuario FROM perfil WHERE id = 1"
+  const fila = await db.getFirstAsync<FilaPerfil>(
+    `SELECT usuario_id, nombre, openrouter_api_key, tipo_usuario,
+            sexo, anio_nacimiento, peso_kg, altura_cm, padecimientos, padecimiento_otro,
+            privacidad_version, privacidad_aceptada_en, consentimiento_salud, analytics_permitido
+     FROM perfil WHERE id = 1`
   );
-  return fila || null;
+  return fila ? filaAPerfil(fila) : null;
 }
 
-export async function guardarPerfil(
-  nombre: string,
-  apiKey?: string,
-  tipoUsuario?: TipoUsuario
-): Promise<Perfil> {
+export type NuevoPerfil = {
+  nombre: string;
+  apiKey?: string;
+  tipoUsuario?: TipoUsuario;
+  consentimiento: Consentimiento;
+  salud?: DatosSalud | null;
+};
+
+export async function guardarPerfil(datos: NuevoPerfil): Promise<Perfil> {
   const db = await getDb();
   const usuarioId = generarId();
   await db.runAsync(
-    "INSERT OR REPLACE INTO perfil (id, usuario_id, nombre, openrouter_api_key, tipo_usuario, creado_en) VALUES (1, ?, ?, ?, ?, ?)",
-    [usuarioId, nombre, apiKey || null, tipoUsuario || null, new Date().toISOString()]
+    `INSERT OR REPLACE INTO perfil
+       (id, usuario_id, nombre, openrouter_api_key, tipo_usuario, creado_en)
+     VALUES (1, ?, ?, ?, ?, ?)`,
+    [
+      usuarioId,
+      datos.nombre,
+      datos.apiKey || null,
+      datos.tipoUsuario || null,
+      new Date().toISOString(),
+    ]
   );
-  return {
-    usuario_id: usuarioId,
-    nombre,
-    openrouter_api_key: apiKey || null,
-    tipo_usuario: tipoUsuario || null,
-  };
+  await guardarConsentimiento(datos.consentimiento);
+  if (datos.salud && datos.consentimiento.consentimiento_salud) {
+    await guardarDatosSalud(datos.salud);
+  }
+  return (await obtenerPerfil())!;
+}
+
+export async function guardarConsentimiento(c: Consentimiento) {
+  const db = await getDb();
+  await db.runAsync(
+    `UPDATE perfil SET privacidad_version = ?, privacidad_aceptada_en = ?,
+       consentimiento_salud = ?, analytics_permitido = ? WHERE id = 1`,
+    [
+      c.privacidad_version,
+      new Date().toISOString(),
+      c.consentimiento_salud ? 1 : 0,
+      c.analytics_permitido ? 1 : 0,
+    ]
+  );
+  // Si retira el permiso de datos de salud, se borran de inmediato
+  if (!c.consentimiento_salud) {
+    await borrarDatosSalud();
+  }
+}
+
+export async function guardarDatosSalud(s: DatosSalud) {
+  const db = await getDb();
+  const anio = s.edad ? new Date().getFullYear() - s.edad : null;
+  await db.runAsync(
+    `UPDATE perfil SET sexo = ?, anio_nacimiento = ?, peso_kg = ?, altura_cm = ?,
+       padecimientos = ?, padecimiento_otro = ? WHERE id = 1`,
+    [
+      s.sexo,
+      anio,
+      s.peso_kg,
+      s.altura_cm,
+      JSON.stringify(s.padecimientos || []),
+      s.padecimiento_otro?.trim() || null,
+    ]
+  );
+}
+
+export async function borrarDatosSalud() {
+  const db = await getDb();
+  await db.runAsync(
+    `UPDATE perfil SET sexo = NULL, anio_nacimiento = NULL, peso_kg = NULL,
+       altura_cm = NULL, padecimientos = NULL, padecimiento_otro = NULL WHERE id = 1`
+  );
 }
 
 export async function guardarApiKey(apiKey: string) {

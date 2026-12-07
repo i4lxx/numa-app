@@ -14,8 +14,15 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { guardarPerfil, TipoUsuario } from "../db/database";
+import {
+  Consentimiento as TipoConsentimiento,
+  DatosSalud,
+  guardarPerfil,
+  TipoUsuario,
+} from "../db/database";
 import { iniciarAnalytics } from "../analytics";
+import Consentimiento from "../components/Consentimiento";
+import FormularioSalud from "../components/FormularioSalud";
 
 const ANCHO = Dimensions.get("window").width;
 
@@ -55,6 +62,11 @@ const SLIDES = [
     titulo: "Historial",
     texto: "Consulta todo lo que ya pasó: tomas registradas y citas anteriores.",
   },
+  {
+    emoji: "💧",
+    titulo: "Consejos para ti",
+    texto: "En la pantalla de inicio verás recordatorios según tu perfil, como cuánta agua tomar. Puedes cambiar tu perfil cuando quieras en Ajustes.",
+  },
 ];
 
 const TIPOS_USUARIO: { valor: TipoUsuario; emoji: string; titulo: string; detalle: string }[] = [
@@ -64,26 +76,35 @@ const TIPOS_USUARIO: { valor: TipoUsuario; emoji: string; titulo: string; detall
   { valor: "cuidador", emoji: "🤝", titulo: "Cuidador", detalle: "Administro la salud de otra persona" },
 ];
 
+type Paso = "nombre" | "privacidad" | "tipo" | "salud" | "clave" | "carrusel";
+
 export default function OnboardingScreen() {
   const router = useRouter();
-  const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
-  const [tipoUsuario, setTipoUsuario] = useState<TipoUsuario | null>(null);
+  const [paso, setPaso] = useState<Paso>("nombre");
   const [nombre, setNombre] = useState("");
+  const [consentimiento, setConsentimiento] = useState<TipoConsentimiento | null>(null);
+  const [tipoUsuario, setTipoUsuario] = useState<TipoUsuario | null>(null);
+  const [salud, setSalud] = useState<DatosSalud | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [slideActual, setSlideActual] = useState(0);
   const listRef = useRef<FlatList>(null);
 
   async function handleGuardarPerfil(saltarClave: boolean) {
+    if (!consentimiento) return;
     setGuardando(true);
-    const perfil = await guardarPerfil(
-      nombre.trim(),
-      saltarClave ? undefined : apiKey.trim(),
-      tipoUsuario || undefined
-    );
-    iniciarAnalytics(perfil.usuario_id, perfil.nombre, perfil.tipo_usuario);
+    const perfil = await guardarPerfil({
+      nombre: nombre.trim(),
+      apiKey: saltarClave ? undefined : apiKey.trim(),
+      tipoUsuario: tipoUsuario || undefined,
+      consentimiento,
+      salud,
+    });
+    if (perfil.analytics_permitido) {
+      iniciarAnalytics(perfil.usuario_id, perfil.tipo_usuario);
+    }
     setGuardando(false);
-    setPaso(4);
+    setPaso("carrusel");
   }
 
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -100,7 +121,7 @@ export default function OnboardingScreen() {
   }
 
   // ---------- Paso 1: nombre ----------
-  if (paso === 1) {
+  if (paso === "nombre") {
     return (
       <KeyboardAvoidingView
         style={styles.container}
@@ -123,25 +144,33 @@ export default function OnboardingScreen() {
 
         <Pressable
           style={[styles.button, !nombre.trim() && styles.buttonDisabled]}
-          onPress={() => setPaso(2)}
+          onPress={() => setPaso("privacidad")}
           disabled={!nombre.trim()}
         >
           <Text style={styles.buttonText}>Continuar</Text>
-        </Pressable>
-
-        <Pressable onPress={() => router.push("/legal")}>
-          <Text style={styles.legalAviso}>
-            Al continuar aceptas los{" "}
-            <Text style={styles.legalEnlace}>Términos y la Política de privacidad</Text>. Numa es un
-            proyecto estudiantil en desarrollo.
-          </Text>
         </Pressable>
       </KeyboardAvoidingView>
     );
   }
 
-  // ---------- Paso 2: tipo de usuario ----------
-  if (paso === 2) {
+  // ---------- Paso 2: privacidad y permisos ----------
+  if (paso === "privacidad") {
+    return (
+      <View style={styles.pantalla}>
+        <Consentimiento
+          inicial={consentimiento || undefined}
+          onAceptar={(c) => {
+            setConsentimiento(c);
+            if (!c.consentimiento_salud) setSalud(null);
+            setPaso("tipo");
+          }}
+        />
+      </View>
+    );
+  }
+
+  // ---------- Paso 3: tipo de usuario ----------
+  if (paso === "tipo") {
     return (
       <View style={styles.container}>
         <Text style={styles.emoji}>🙋</Text>
@@ -166,7 +195,7 @@ export default function OnboardingScreen() {
 
         <Pressable
           style={[styles.button, { marginTop: 10 }, !tipoUsuario && styles.buttonDisabled]}
-          onPress={() => setPaso(3)}
+          onPress={() => setPaso(consentimiento?.consentimiento_salud ? "salud" : "clave")}
           disabled={!tipoUsuario}
         >
           <Text style={styles.buttonText}>Continuar</Text>
@@ -175,8 +204,28 @@ export default function OnboardingScreen() {
     );
   }
 
-  // ---------- Paso 3: clave de OpenRouter ----------
-  if (paso === 3) {
+  // ---------- Paso 4: perfil de salud (solo si dio permiso) ----------
+  if (paso === "salud") {
+    return (
+      <View style={styles.pantalla}>
+        <FormularioSalud
+          inicial={salud}
+          textoBoton="Continuar"
+          onGuardar={(datos) => {
+            setSalud(datos);
+            setPaso("clave");
+          }}
+          onSaltar={() => {
+            setSalud(null);
+            setPaso("clave");
+          }}
+        />
+      </View>
+    );
+  }
+
+  // ---------- Paso 5: clave de OpenRouter ----------
+  if (paso === "clave") {
     return (
       <KeyboardAvoidingView
         style={styles.container}
@@ -220,7 +269,7 @@ export default function OnboardingScreen() {
     );
   }
 
-  // ---------- Paso 3: carrusel explicando cada función ----------
+  // ---------- Paso 6: carrusel explicando cada función ----------
   return (
     <View style={styles.carruselContainer}>
       <FlatList
@@ -265,6 +314,7 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  pantalla: { flex: 1, backgroundColor: "#FAFAFA" },
   container: {
     flex: 1,
     backgroundColor: "#FAFAFA",
@@ -305,8 +355,6 @@ const styles = StyleSheet.create({
   buttonDisabled: { backgroundColor: "#C7D6F5" },
   buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   skip: { color: "#999", fontSize: 14, textAlign: "center", marginBottom: 20 },
-  legalAviso: { fontSize: 13, color: "#4D525B", textAlign: "center", lineHeight: 19, paddingHorizontal: 10 },
-  legalEnlace: { color: "#5B8DEF", fontWeight: "700" },
 
   opcion: {
     width: "100%",

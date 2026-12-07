@@ -21,7 +21,8 @@ export default function RootLayout() {
       } catch {}
       try {
         const perfil = await obtenerPerfil();
-        if (perfil) iniciarAnalytics(perfil.usuario_id, perfil.nombre, perfil.tipo_usuario);
+        // Las estadísticas solo arrancan si el usuario dio permiso
+        if (perfil?.analytics_permitido) iniciarAnalytics(perfil.usuario_id, perfil.tipo_usuario);
       } catch {}
       try {
         revisarActualizaciones();
@@ -57,6 +58,8 @@ export default function RootLayout() {
         <Stack.Screen name="ajustes" options={{ title: "Ajustes" }} />
         <Stack.Screen name="legal" options={{ title: "Términos y privacidad" }} />
         <Stack.Screen name="admin" options={{ title: "Modo administrador" }} />
+        <Stack.Screen name="consentimiento" options={{ headerShown: false }} />
+        <Stack.Screen name="perfil-salud" options={{ title: "Mi perfil de salud" }} />
       </Stack>
     </ThemeProvider>
   );

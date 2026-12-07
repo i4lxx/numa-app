@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 // Mismo texto que la página web (terminos.html). Si cambias uno, cambia el otro.
-const FECHA = "15 de octubre de 2026";
+const FECHA = "7 de diciembre de 2026";
 const INTRO = "Numa es un proyecto estudiantil en desarrollo. Aquí te explicamos, de forma clara, cómo funciona, qué datos usa y qué debes tener en cuenta.";
 
 type Bloque = { tipo: "p"; texto: string } | { tipo: "ul"; items: string[] };
@@ -24,7 +24,8 @@ const SECCIONES: { titulo: string; bloques: Bloque[] }[] = [
     titulo: "3. Qué datos guarda Numa y dónde",
     bloques: [
       { tipo: "p", texto: "Numa no tiene cuentas de usuario ni un servidor propio con tus datos. Lo que registras se guarda en tu teléfono, dentro de la app:" },
-      { tipo: "ul", items: ["tu nombre y el tipo de perfil que elegiste;", "tus medicamentos, dosis, horarios y el registro de tomas;", "tus citas y notas;", "las personas a cargo, si usas el perfil Cuidador;", "tu clave de OpenRouter, si la agregaste."] },
+      { tipo: "ul", items: ["tu nombre y el tipo de perfil que elegiste;", "tus medicamentos, dosis, horarios y el registro de tomas;", "tus citas y notas;", "las personas a cargo, si usas el perfil Cuidador;", "tu clave de OpenRouter, si la agregaste.", "si das tu permiso para datos de salud: tus padecimientos o enfermedades, sexo, edad, peso y altura (son datos personales sensibles)."] },
+      { tipo: "p", texto: "Con tu perfil de salud Numa te muestra recomendaciones generales de bienestar, como cuánta agua tomar. Son consejos generales y no sustituyen a tu médico." },
       { tipo: "p", texto: "Si desinstalas la app, esos datos se borran del teléfono y no se pueden recuperar. Los eventos que Numa haya creado en el calendario de tu teléfono no se borran solos: quedan en tu calendario hasta que los elimines." },
     ],
   },
@@ -32,7 +33,7 @@ const SECCIONES: { titulo: string; bloques: Bloque[] }[] = [
     titulo: "4. Qué información sale de tu teléfono",
     bloques: [
       { tipo: "p", texto: "Para funcionar, Numa usa algunos servicios de terceros. Esto es lo que se envía y a quién:" },
-      { tipo: "ul", items: ["OpenRouter (con tu propia clave): el texto que escribes en el chat para agendar cosas y las fotos de recetas que escaneas. OpenRouter y los proveedores de los modelos de IA que usa tienen sus propias políticas; algunos modelos gratuitos pueden registrar lo que reciben.", "Chat general (Gemini, de Google): las preguntas de conversación y los últimos mensajes del chat viajan a un servicio intermedio en Cloudflare, que consulta a Gemini con una clave compartida de Numa. Numa no almacena esas conversaciones; Cloudflare y Google las procesan según sus propias políticas.", "Estadísticas de uso (PostHog): un identificador interno de la instalación, el nombre que escribiste, tu tipo de perfil, las pantallas y funciones que usas y, en algunos eventos, el nombre de un medicamento que marcaste como tomado. Sirven para saber cuántas personas usan la app y qué funciones necesitan mejoras.", "Actualizaciones (Expo): al abrir la app, ésta consulta si hay una versión nueva. Eso expone a Expo datos técnicos básicos de la conexión, como la dirección IP.", "Calendario: si agendas una cita, Numa crea un evento en el calendario de tu teléfono. Si ese calendario se sincroniza con iCloud o Google, esos servicios también lo guardan."] },
+      { tipo: "ul", items: ["OpenRouter (con tu propia clave): el texto que escribes en el chat para agendar cosas y las fotos de recetas que escaneas. OpenRouter y los proveedores de los modelos de IA que usa tienen sus propias políticas; algunos modelos gratuitos pueden registrar lo que reciben.", "Chat general (Gemini, de Google): las preguntas de conversación y los últimos mensajes del chat viajan a un servicio intermedio en Cloudflare, que consulta a Gemini con una clave compartida de Numa. Numa no almacena esas conversaciones; Cloudflare y Google las procesan según sus propias políticas.", "Estadísticas de uso (PostHog), solo si las aceptas: un identificador al azar de la instalación, tu tipo de perfil y las pantallas y funciones que usas. Nunca tu nombre, tus medicamentos ni tus datos de salud. Sirven para saber cuántas personas usan la app y qué funciones necesitan mejoras. PostHog guarda en tu teléfono un identificador anónimo, parecido a una cookie de análisis; Numa no usa cookies de navegador.", "Actualizaciones (Expo): al abrir la app, ésta consulta si hay una versión nueva. Eso expone a Expo datos técnicos básicos de la conexión, como la dirección IP.", "Calendario: si agendas una cita, Numa crea un evento en el calendario de tu teléfono. Si ese calendario se sincroniza con iCloud o Google, esos servicios también lo guardan."] },
       { tipo: "p", texto: "Fuera de lo anterior no compartimos tus datos con nadie, no los vendemos y la app no muestra publicidad." },
     ],
   },
@@ -46,7 +47,8 @@ const SECCIONES: { titulo: string; bloques: Bloque[] }[] = [
   {
     titulo: "6. Tus decisiones",
     bloques: [
-      { tipo: "ul", items: ["Puedes usar Numa sin agregar la clave de OpenRouter; el chat para agendar y el escaneo de recetas no funcionarán sin ella.", "Puedes activar o desactivar los avisos con voz en Ajustes.", "Puedes borrar tus datos desinstalando la app.", "Si quieres que se elimine tu información de las estadísticas de uso, escríbenos al correo de contacto con el nombre que usaste en la app."] },
+      { tipo: "p", texto: "Al empezar, Numa te pide aceptar este aviso y te pregunta por separado si permites el uso de tus datos de salud (consentimiento expreso) y el envío de estadísticas. Ambos son opcionales." },
+      { tipo: "ul", items: ["Puedes ver y corregir tu perfil de salud en Ajustes → Mi perfil de salud.", "Puedes dar o retirar tus permisos de datos de salud y de estadísticas en Ajustes → Permisos de privacidad. Si retiras el de salud, tu perfil de salud se borra.", "Puedes borrar todo lo que Numa guardó en tu teléfono con Ajustes → Borrar todos mis datos.", "Puedes usar Numa sin agregar la clave de OpenRouter; el chat para agendar y el escaneo de recetas no funcionarán sin ella.", "Puedes activar o desactivar los avisos con voz en Ajustes.", "También puedes borrar tus datos desinstalando la app.", "Para ejercer tus derechos de acceso, rectificación, cancelación u oposición (ARCO) sobre cualquier dato, escríbenos al correo de contacto.", "Si quieres que se elimine tu información de las estadísticas de uso, escríbenos al correo de contacto con el nombre que usaste en la app."] },
     ],
   },
   {
@@ -59,7 +61,7 @@ const SECCIONES: { titulo: string; bloques: Bloque[] }[] = [
   {
     titulo: "8. Cambios a este documento",
     bloques: [
-      { tipo: "p", texto: "Como la app sigue en desarrollo, estos términos pueden cambiar. Cuando haya cambios importantes los publicaremos aquí y en la app, y se actualizará la fecha de este documento." },
+      { tipo: "p", texto: "Como la app sigue en desarrollo, estos términos pueden cambiar. Cuando haya cambios importantes los publicaremos aquí y en la app, se actualizará la fecha de este documento y, si usamos tus datos para algo nuevo, Numa te pedirá tu permiso otra vez." },
     ],
   },
   {
