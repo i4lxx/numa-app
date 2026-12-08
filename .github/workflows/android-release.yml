@@ -3,11 +3,16 @@ name: Publicar APK de Android
 # Se ejecuta a mano: GitHub -> Actions -> "Publicar APK de Android" -> Run workflow
 on:
   workflow_dispatch:
+    inputs:
+      solo_publicar:
+        description: "No compilar: publicar el ultimo APK que ya termino en EAS"
+        type: boolean
+        default: false
 
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: write # necesario para crear la Release
     steps:
@@ -23,6 +28,7 @@ jobs:
 
       # Compila el APK en los servidores de Expo (EAS) y espera a que termine
       - name: Compilar APK en EAS
+        if: ${{ !inputs.solo_publicar }}
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx eas-cli build --platform android --profile preview --non-interactive --wait
@@ -31,7 +37,15 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          URL=$(npx eas-cli build:list --platform android --status finished --limit 1 --json --non-interactive | jq -r '.[0].artifacts.buildUrl')
+          npx eas-cli build:list --platform android --status finished --limit 1 --json --non-interactive > build.json
+          VERSION=$(node -p "require('./app.json').expo.version")
+          BUILD_VERSION=$(jq -r '.[0].appVersion' build.json)
+          echo "Build de EAS: version $BUILD_VERSION, terminado $(jq -r '.[0].completedAt' build.json)"
+          if [ "$BUILD_VERSION" != "$VERSION" ]; then
+            echo "El ultimo build terminado en EAS es $BUILD_VERSION, pero app.json dice $VERSION. No se publica."
+            exit 1
+          fi
+          URL=$(jq -r '.[0].artifacts.buildUrl' build.json)
           echo "Descargando: $URL"
           curl -fL "$URL" -o numa.apk
 
