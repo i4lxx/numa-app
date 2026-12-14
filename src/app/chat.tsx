@@ -13,13 +13,15 @@ import {
 } from "react-native";
 import { clasificarMensaje, DatosEvento } from "../api/ia";
 import { actualizarNotificacionCita, agregarCita, obtenerPerfil } from "../db/database";
-import { cancelarNotificacion, programarNotificacion } from "../notificaciones";
+import { cancelarNotificacion, programarNotificacion, programarRecordatoriosCita } from "../notificaciones";
 import { crearEventoCalendario } from "../calendario";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
 import Icono from "../components/Icono";
 import { N, SECCIONES } from "../constants/numa";
 import { preguntarNuma } from "../geminiChat";
+import { responderLocal } from "../chatLocal";
+import { confirmarToma, cuandoTexto } from "../tomas";
 
 type Mensaje = {
   id: string;
@@ -27,7 +29,10 @@ type Mensaje = {
   texto?: string;
   datos?: DatosEvento;
   estado?: "pendiente" | "confirmado" | "cancelado";
+  toma?: { medId: number; nombre: string };
 };
+
+const SUGERENCIAS = ["¿Qué me toca hoy?", "Ya me tomé mi medicina", "¿Cuántas pastillas me quedan?"];
 
 const NOMBRES_CATEGORIA: Record<string, string> = {
   evento_familiar: "Evento familiar",
@@ -45,7 +50,7 @@ export default function ChatScreen() {
     {
       id: "bienvenida",
       autor: "numa",
-      texto: "Hola, soy Numa. Puedo agendarte cosas (ej. 'recuérdame la cita el martes a las 4pm') o platicar contigo de lo que quieras: dudas sobre un medicamento, algo que quieras investigar, lo que sea.",
+      texto: "Hola, soy Numa. Dime qué quieres que te recuerde (ej. 'recuérdame la cita el martes a las 4pm') y yo me encargo. También puedo decirte qué te toca hoy, registrar que ya te tomaste tu medicina o platicar de lo que quieras.",
     },
   ]);
   const [texto, setTexto] = useState("");
@@ -57,16 +62,30 @@ export default function ChatScreen() {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
   }
 
-  async function handleEnviar() {
-    const textoUsuario = texto.trim();
+  async function handleEnviar(textoDirecto?: string) {
+    const textoUsuario = (textoDirecto ?? texto).trim();
     if (!textoUsuario || cargando) return;
 
-    setTexto("");
+    if (textoDirecto === undefined) setTexto("");
     agregarMensaje({ id: idUnico(), autor: "user", texto: textoUsuario });
     setCargando(true);
     registrarEvento("chat_mensaje_enviado");
 
     try {
+      // Primero, lo que Numa sabe contestar con tus datos (sin internet)
+      const local = await responderLocal(textoUsuario);
+      if (local) {
+        agregarMensaje({
+          id: idUnico(),
+          autor: "numa",
+          texto: local.texto,
+          toma: local.toma,
+          estado: local.toma ? "pendiente" : undefined,
+        });
+        registrarEvento("chat_respuesta_local");
+        return;
+      }
+
       // La clave de OpenRouter ya es opcional: primero se usa el modo rápido (Gemini)
       const perfil = await obtenerPerfil();
       const datos = await clasificarMensaje(textoUsuario, perfil?.openrouter_api_key);
@@ -123,11 +142,12 @@ export default function ChatScreen() {
 
         const fechaHora = new Date(`${datos.fecha}T${datos.hora || "09:00"}:00`);
 
-        const notifId = await programarNotificacion(
-          "📅 Recordatorio",
-          datos.titulo || "Recordatorio",
-          fechaHora
-        );
+        // Citas médicas: mismos avisos que en Citas (12 h antes, 1 h antes y a la hora).
+        // Lo demás (llamadas, eventos): un aviso a la hora.
+        const notifId =
+          datos.categoria === "cita_medica"
+            ? await programarRecordatoriosCita(datos.titulo || "Cita", fechaHora, datos.persona || null)
+            : await programarNotificacion("📅 Recordatorio", datos.titulo || "Recordatorio", fechaHora);
         if (notifId) {
           await actualizarNotificacionCita(idCita, notifId);
           registrarEvento("notificacion_programada", { tipo: "cita_chat" });
@@ -142,6 +162,20 @@ export default function ChatScreen() {
       );
     } catch (e: any) {
       Alert.alert("Error", e.message || "No se pudo guardar. Intenta de nuevo.");
+    }
+  }
+
+  async function handleConfirmarToma(id: string, medId: number) {
+    const r = await confirmarToma(medId);
+    setMensajes((prev) => prev.map((m) => (m.id === id ? { ...m, estado: "confirmado" } : m)));
+    if (r) {
+      let txt = r.terminado
+        ? "Listo, registrado. ¡Y terminaste tu tratamiento!"
+        : `Listo, registrado. Tu siguiente toma es ${cuandoTexto(r.siguiente!)}; yo te aviso.`;
+      if (r.pocas && r.cantidad !== null) {
+        txt += r.cantidad === 0 ? " Ojo: ya no te quedan pastillas." : ` Ojo: te quedan ${r.cantidad}.`;
+      }
+      agregarMensaje({ id: idUnico(), autor: "numa", texto: txt });
     }
   }
 
@@ -178,6 +212,23 @@ export default function ChatScreen() {
               <Text style={item.autor === "user" ? styles.textoUser : styles.textoNuma}>
                 {item.texto}
               </Text>
+            )}
+
+            {item.toma && item.estado === "pendiente" && (
+              <View style={styles.accionesRow}>
+                <Pressable style={styles.botonCancelar} onPress={() => handleCancelar(item.id)}>
+                  <Text style={styles.botonCancelarTexto}>No</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.botonConfirmar}
+                  onPress={() => handleConfirmarToma(item.id, item.toma!.medId)}
+                >
+                  <Text style={styles.botonConfirmarTexto}>Sí, registrar</Text>
+                </Pressable>
+              </View>
+            )}
+            {item.toma && item.estado === "cancelado" && (
+              <Text style={styles.estadoTextoCancelado}>No se registró</Text>
             )}
 
             {item.datos && (
@@ -239,6 +290,16 @@ export default function ChatScreen() {
         </View>
       )}
 
+      {!cargando && (
+        <View style={styles.sugerencias}>
+          {SUGERENCIAS.map((s) => (
+            <Pressable key={s} style={styles.sugerencia} onPress={() => handleEnviar(s)}>
+              <Text style={styles.sugerenciaTexto}>{s}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       <View style={styles.inputRow}>
         <TextInput
           style={styles.input}
@@ -246,10 +307,10 @@ export default function ChatScreen() {
           placeholderTextColor="#8A8F98"
           value={texto}
           onChangeText={setTexto}
-          onSubmitEditing={handleEnviar}
+          onSubmitEditing={() => handleEnviar()}
           returnKeyType="send"
         />
-        <Pressable style={styles.enviarButton} onPress={handleEnviar} accessibilityLabel="Enviar">
+        <Pressable style={styles.enviarButton} onPress={() => handleEnviar()} accessibilityLabel="Enviar">
           <Icono nombre="enviar" color="#FFFFFF" tamano={20} />
         </Pressable>
       </View>
@@ -339,6 +400,17 @@ const styles = StyleSheet.create({
     color: N.texto,
     marginRight: 8,
   },
+  sugerencias: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  sugerencia: {
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#D9D6FB",
+    backgroundColor: N.superficie,
+    justifyContent: "center",
+  },
+  sugerenciaTexto: { color: N.acento, fontWeight: "700", fontSize: 13 },
   enviarButton: {
     width: 48,
     height: 48,

@@ -33,6 +33,7 @@ import {
 } from "../calendario";
 import { registrarEvento } from "../analytics";
 import { activarAdmin } from "../admin";
+import { crearMedicamento } from "../tomas";
 
 const TIPOS: TipoUsuario[] = ["estudiante", "adulto", "adulto_mayor", "cuidador"];
 
@@ -168,16 +169,22 @@ export default function AdminScreen() {
       mama = { id, nombre: "Mamá", creado_en: "" };
     }
 
-    const med1 = await agregarMedicamento("Paracetamol", "500mg", 8, null);
-    await actualizarNotificacionMedicamento(
-      med1,
-      await programarMedicamento("Paracetamol", "500mg", null, new Date(Date.now() + 8 * 3600 * 1000))
-    );
-    const med2 = await agregarMedicamento("Losartán", "50mg", 12, mama.id);
-    await actualizarNotificacionMedicamento(
-      med2,
-      await programarMedicamento("Losartán", "50mg", "Mamá", new Date(Date.now() + 12 * 3600 * 1000))
-    );
+    await crearMedicamento({ nombre: "Paracetamol", dosis: "500mg", frecuenciaHoras: 8, cantidad: 20 });
+    await crearMedicamento({
+      nombre: "Losartán",
+      dosis: "50mg",
+      frecuenciaHoras: 12,
+      personaId: mama.id,
+      cantidad: 5,
+    });
+    await crearMedicamento({
+      nombre: "Amoxicilina",
+      dosis: "500mg",
+      frecuenciaHoras: 8,
+      duracionDias: 7,
+      // aviso en 1 minuto para probar los botones de la notificación
+      primeraToma: new Date(Date.now() + 60 * 1000),
+    });
 
     const manana = new Date();
     manana.setDate(manana.getDate() + 1);
@@ -193,7 +200,7 @@ export default function AdminScreen() {
       const fh = new Date(`${fechaLocal(c.dia)}T${c.hora}:00`);
       await actualizarNotificacionCita(id, await programarRecordatoriosCita(c.titulo, fh, c.persona?.nombre));
     }
-    anotar("Datos de ejemplo cargados: 2 medicamentos, 2 citas y la persona Mamá.");
+    anotar("Datos de ejemplo cargados: 3 medicamentos (la Amoxicilina avisa en 1 minuto), 2 citas y la persona Mamá.");
   }
 
   async function cambiarTipo(t: TipoUsuario) {
