@@ -1,15 +1,8 @@
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import {
-  actualizarNotificacionMedicamento,
-  listarMedicamentos,
-  Medicamento,
-  registrarToma,
-  ultimaTomaDe,
-} from "../db/database";
-import { cancelarNotificacion, programarMedicamento } from "../notificaciones";
-import { registrarEvento } from "../analytics";
+import { listarMedicamentosActivos, Medicamento, ultimaTomaDe } from "../db/database";
+import { confirmarToma, cuandoTexto, quedanPocas } from "../tomas";
 import Ayuda from "../components/Ayuda";
 import EncabezadoSeccion from "../components/EncabezadoSeccion";
 import Icono from "../components/Icono";
@@ -31,7 +24,7 @@ export default function SeguimientoScreen() {
   const [filas, setFilas] = useState<Fila[]>([]);
 
   const cargar = useCallback(async () => {
-    const meds = await listarMedicamentos();
+    const meds = await listarMedicamentosActivos();
     const conUltimaToma = await Promise.all(
       meds.map(async (m) => {
         const ultima = await ultimaTomaDe(m.id);
@@ -47,26 +40,18 @@ export default function SeguimientoScreen() {
     }, [cargar])
   );
 
+  const [mensaje, setMensaje] = useState<string | null>(null);
+
   async function handleTomado(med: Fila) {
-    await registrarToma(
-      med.id,
-      med.persona_nombre ? `${med.nombre} (${med.persona_nombre})` : med.nombre
-    );
-
-    // Cancela el aviso pendiente y programa el de la siguiente dosis
-    await cancelarNotificacion(med.notification_id);
-    const proximaToma = new Date(Date.now() + med.frecuencia_horas * 60 * 60 * 1000);
-    const notifId = await programarMedicamento(
-      med.nombre,
-      med.dosis,
-      med.persona_nombre,
-      proximaToma
-    );
-    await actualizarNotificacionMedicamento(med.id, notifId);
-
-    registrarEvento("toma_registrada"); // sin nombre del medicamento (privacidad)
-    if (notifId) registrarEvento("notificacion_programada", { tipo: "medicamento" });
-
+    // Registra la toma, descuenta una pastilla y reprograma el siguiente aviso
+    const r = await confirmarToma(med.id);
+    if (r) {
+      let txt = r.terminado
+        ? `¡Terminaste tu tratamiento de ${med.nombre}!`
+        : `Listo. Siguiente toma de ${med.nombre} ${cuandoTexto(r.siguiente!)}.`;
+      if (r.pocas && r.cantidad !== null) txt += ` Te quedan ${r.cantidad}.`;
+      setMensaje(txt);
+    }
     cargar();
   }
 
@@ -82,12 +67,20 @@ export default function SeguimientoScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={{ padding: 20, paddingTop: 16 }}
         ListHeaderComponent={
-          <EncabezadoSeccion
-            seccion={SECCIONES.seguimiento}
-            icono="seguimiento"
-            titulo="Seguimiento"
-            texto="Toca «Tomado» cuando te tomes una medicina y yo reprogramo tu siguiente aviso."
-          />
+          <>
+            <EncabezadoSeccion
+              seccion={SECCIONES.seguimiento}
+              icono="seguimiento"
+              titulo="Seguimiento"
+              texto="Toca «Tomado» cuando te tomes una medicina y yo reprogramo tu siguiente aviso."
+            />
+            {mensaje ? (
+              <View style={styles.mensaje}>
+                <Icono nombre="check" color={SECCIONES.citas.oscuro} tamano={18} />
+                <Text style={styles.mensajeTexto}>{mensaje}</Text>
+              </View>
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           <Text style={styles.empty}>
@@ -112,6 +105,14 @@ export default function SeguimientoScreen() {
                   ? `Última toma: ${formatearFechaHora(item.ultimaToma)}`
                   : "Sin tomas registradas"}
               </Text>
+              {item.proxima_toma ? (
+                <Text style={styles.proxima}>Próxima: {cuandoTexto(item.proxima_toma)}</Text>
+              ) : null}
+              {quedanPocas(item) ? (
+                <Text style={styles.pocas}>
+                  {item.cantidad === 0 ? "Sin pastillas" : `Quedan ${item.cantidad}`}
+                </Text>
+              ) : null}
             </View>
             <Pressable style={styles.tomarButton} onPress={() => handleTomado(item)}>
               <Icono nombre="check" color="#FFFFFF" tamano={18} />
@@ -160,4 +161,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tomarText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  proxima: { fontSize: 12, color: N.acento, fontWeight: "700", marginTop: 2 },
+  pocas: { fontSize: 12, color: SECCIONES.seguimiento.oscuro, fontWeight: "800", marginTop: 2 },
+  mensaje: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: SECCIONES.citas.suave,
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+  },
+  mensajeTexto: { flex: 1, color: SECCIONES.citas.oscuro, fontWeight: "700", fontSize: 14 },
 });

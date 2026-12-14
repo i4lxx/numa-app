@@ -12,7 +12,8 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { DatosReceta, leerRecetaFoto, MedicamentoDetectado } from "../api/ia";
-import { agregarMedicamento, obtenerPerfil } from "../db/database";
+import { obtenerPerfil } from "../db/database";
+import { crearDesdeReceta } from "../tomas";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
 import EncabezadoSeccion from "../components/EncabezadoSeccion";
@@ -82,14 +83,14 @@ export default function EscanearScreen() {
     if (!resultado) return;
     setGuardando(true);
     try {
-      // Guarda directo en el celular
-      for (const m of resultado.medicamentos) {
-        await agregarMedicamento(m.nombre, m.dosis || "", m.frecuencia_horas || 24);
-      }
+      // Guarda en el celular y programa los avisos (con la duración de la receta, si viene)
+      await crearDesdeReceta(resultado.medicamentos);
       registrarEvento("receta_escaneada", { cantidad_medicamentos: resultado.medicamentos.length });
-      Alert.alert("Listo", "Receta guardada correctamente.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      Alert.alert(
+        "Listo",
+        "Guardé tu receta. Te aviso a la hora de cada toma y, si la receta dice por cuántos días, termino los avisos al acabar el tratamiento.",
+        [{ text: "OK", onPress: () => router.back() }]
+      );
     } catch (e: any) {
       Alert.alert("Error", e.message || "No se pudo guardar la receta.");
     } finally {

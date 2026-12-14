@@ -80,6 +80,12 @@ export async function getDb() {
       "ALTER TABLE perfil ADD COLUMN privacidad_aceptada_en TEXT;",
       "ALTER TABLE perfil ADD COLUMN consentimiento_salud INTEGER DEFAULT 0;",
       "ALTER TABLE perfil ADD COLUMN analytics_permitido INTEGER DEFAULT 0;",
+      // v1.3: conteo de pastillas, duración del tratamiento y próxima toma
+      "ALTER TABLE medicamentos ADD COLUMN cantidad INTEGER;",
+      "ALTER TABLE medicamentos ADD COLUMN duracion_dias INTEGER;",
+      "ALTER TABLE medicamentos ADD COLUMN fecha_fin TEXT;",
+      "ALTER TABLE medicamentos ADD COLUMN proxima_toma TEXT;",
+      "ALTER TABLE medicamentos ADD COLUMN activo INTEGER DEFAULT 1;",
     ];
     for (const sql of migraciones) {
       try {
@@ -318,33 +324,109 @@ export type Medicamento = {
   nombre: string;
   dosis: string | null;
   frecuencia_horas: number;
-  notification_id: string | null;
+  notification_id: string | null; // puede traer varios ids separados por coma
   persona_id: number | null;
   persona_nombre?: string | null;
   creado_en: string;
+  cantidad: number | null; // pastillas que quedan (null = no se lleva la cuenta)
+  duracion_dias: number | null; // días de tratamiento (null = sin fecha de fin)
+  fecha_fin: string | null; // ISO: después de esto ya no hay más tomas
+  proxima_toma: string | null; // ISO: cuándo toca la siguiente toma
+  activo: number | null; // 1 = en tratamiento, 0 = tratamiento terminado
 };
 
+const SELECT_MEDS = `SELECT m.*, p.nombre AS persona_nombre
+     FROM medicamentos m LEFT JOIN personas p ON p.id = m.persona_id`;
+
+/** Todos los medicamentos: primero los activos, luego los tratamientos terminados. */
 export async function listarMedicamentos(): Promise<Medicamento[]> {
   const db = await getDb();
   return db.getAllAsync<Medicamento>(
-    `SELECT m.*, p.nombre AS persona_nombre
-     FROM medicamentos m LEFT JOIN personas p ON p.id = m.persona_id
-     ORDER BY m.creado_en DESC`
+    `${SELECT_MEDS} ORDER BY COALESCE(m.activo, 1) DESC, m.creado_en DESC`
   );
+}
+
+/** Solo los medicamentos que siguen en tratamiento. */
+export async function listarMedicamentosActivos(): Promise<Medicamento[]> {
+  const db = await getDb();
+  return db.getAllAsync<Medicamento>(
+    `${SELECT_MEDS} WHERE COALESCE(m.activo, 1) = 1
+     ORDER BY COALESCE(m.proxima_toma, '9999') ASC, m.creado_en DESC`
+  );
+}
+
+export async function obtenerMedicamento(id: number): Promise<Medicamento | null> {
+  const db = await getDb();
+  const fila = await db.getFirstAsync<Medicamento>(`${SELECT_MEDS} WHERE m.id = ?`, [id]);
+  return fila || null;
 }
 
 export async function agregarMedicamento(
   nombre: string,
   dosis: string,
   frecuenciaHoras: number,
-  personaId?: number | null
+  personaId?: number | null,
+  extra?: { cantidad?: number | null; duracionDias?: number | null }
 ): Promise<number> {
   const db = await getDb();
+  const ahora = new Date();
+  const duracion = extra?.duracionDias && extra.duracionDias > 0 ? extra.duracionDias : null;
+  const fin = duracion ? new Date(ahora.getTime() + duracion * 24 * 3600 * 1000).toISOString() : null;
+  const cantidad =
+    extra?.cantidad !== undefined && extra?.cantidad !== null && extra.cantidad >= 0 ? extra.cantidad : null;
   const resultado = await db.runAsync(
-    "INSERT INTO medicamentos (nombre, dosis, frecuencia_horas, persona_id, creado_en) VALUES (?, ?, ?, ?, ?)",
-    [nombre, dosis, frecuenciaHoras, personaId ?? null, new Date().toISOString()]
+    `INSERT INTO medicamentos
+       (nombre, dosis, frecuencia_horas, persona_id, creado_en, cantidad, duracion_dias, fecha_fin, activo)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    [nombre, dosis, frecuenciaHoras, personaId ?? null, ahora.toISOString(), cantidad, duracion, fin]
   );
   return resultado.lastInsertRowId;
+}
+
+/** Guarda los avisos programados y cuándo toca la siguiente toma. */
+export async function actualizarProgramacionMedicamento(
+  id: number,
+  notificationId: string | null,
+  proximaToma: string | null
+) {
+  const db = await getDb();
+  await db.runAsync("UPDATE medicamentos SET notification_id = ?, proxima_toma = ? WHERE id = ?", [
+    notificationId,
+    proximaToma,
+    id,
+  ]);
+}
+
+export async function actualizarCantidadMedicamento(id: number, cantidad: number | null) {
+  const db = await getDb();
+  await db.runAsync("UPDATE medicamentos SET cantidad = ? WHERE id = ?", [cantidad, id]);
+}
+
+/** Marca el tratamiento como terminado (ya no se programan más avisos). */
+export async function terminarMedicamento(id: number) {
+  const db = await getDb();
+  await db.runAsync(
+    "UPDATE medicamentos SET activo = 0, notification_id = NULL, proxima_toma = NULL WHERE id = ?",
+    [id]
+  );
+}
+
+/** Tomas registradas desde una fecha (ISO), de la más reciente a la más antigua. */
+export async function listarTomasDesde(desdeIso: string): Promise<Toma[]> {
+  const db = await getDb();
+  return db.getAllAsync<Toma>(
+    "SELECT * FROM tomas WHERE fecha_hora >= ? ORDER BY fecha_hora DESC",
+    [desdeIso]
+  );
+}
+
+/** Citas de hoy en adelante. */
+export async function listarCitasProximas(): Promise<Cita[]> {
+  const db = await getDb();
+  return db.getAllAsync<Cita>(
+    `${SELECT_CITAS} WHERE c.fecha >= ? ORDER BY c.fecha ASC, c.hora ASC`,
+    [hoyLocal()]
+  );
 }
 
 export async function actualizarNotificacionMedicamento(id: number, notificationId: string | null) {

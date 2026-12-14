@@ -26,6 +26,8 @@ import Ayuda from "../components/Ayuda";
 import { revisarActualizaciones } from "../actualizaciones";
 import { guardarVoz, hablar, vozActivada } from "../notificaciones";
 import { detenerAnalytics, registrarEvento } from "../analytics";
+import { guardarFamiliar, obtenerFamiliar } from "../familiar";
+import { reprogramarAvisosPendientes } from "../tomas";
 
 const TIPOS: { valor: TipoUsuario; etiqueta: string }[] = [
   { valor: "estudiante", etiqueta: "🎓 Estudiante" },
@@ -59,6 +61,9 @@ export default function AjustesScreen() {
   const [voz, setVoz] = useState(false);
   const [tipo, setTipo] = useState<TipoUsuario | null>(null);
   const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [famNombre, setFamNombre] = useState("");
+  const [famTelefono, setFamTelefono] = useState("");
+  const [famGuardado, setFamGuardado] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -68,6 +73,10 @@ export default function AjustesScreen() {
         setApiKey(perfil?.openrouter_api_key || "");
         setTipo(perfil?.tipo_usuario || null);
         setVoz(await vozActivada());
+        const fam = await obtenerFamiliar();
+        setFamNombre(fam?.nombre || "");
+        setFamTelefono(fam?.telefono || "");
+        setFamGuardado(!!fam);
       })();
     }, [])
   );
@@ -77,6 +86,26 @@ export default function AjustesScreen() {
     await guardarApiKey(apiKey.trim());
     setGuardando(false);
     Alert.alert("Listo", "Clave guardada.");
+  }
+
+  async function handleFamiliar() {
+    const tel = famTelefono.replace(/\D/g, "");
+    if (tel && tel.length < 10) {
+      Alert.alert("Revisa el número", "Escribe el número completo, de 10 dígitos (o con lada de país).");
+      return;
+    }
+    await guardarFamiliar(tel ? { nombre: famNombre, telefono: famTelefono } : null);
+    setFamGuardado(!!tel);
+    try {
+      await reprogramarAvisosPendientes();
+    } catch {}
+    registrarEvento("familiar_guardado", { activo: !!tel });
+    Alert.alert(
+      "Listo",
+      tel
+        ? "Si no confirmas una toma, en el segundo aviso aparecerá el botón 'Avisar a mi familiar'."
+        : "Quitaste a tu familiar de confianza."
+    );
   }
 
   async function handleVoz(activa: boolean) {
@@ -123,7 +152,7 @@ export default function AjustesScreen() {
     >
       <Ayuda
         screenKey="ajustes"
-        titulo="⚙️ Ajustes"
+        titulo="Ajustes"
         texto="Aquí cambias tu perfil de salud y tus permisos de privacidad, eliges si Numa te avisa en voz alta, tu tipo de perfil (si cuidas a alguien, elige Cuidador) y guardas tu clave de OpenRouter para que Numa lea recetas y entienda el chat."
       />
 
@@ -160,6 +189,30 @@ export default function AjustesScreen() {
           <Text style={styles.link}>▶︎ Probar voz</Text>
         </Pressable>
       )}
+
+      <Text style={[styles.label, { marginTop: 28 }]}>Familiar de confianza</Text>
+      <Text style={styles.help}>
+        Si no confirmas una toma, Numa te deja escribirle por WhatsApp con un mensaje ya listo para
+        que te ayude a recordarla. Tu número no sale de este celular.
+      </Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Nombre (ej. Mamá)"
+        placeholderTextColor="#8A8F98"
+        value={famNombre}
+        onChangeText={setFamNombre}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="WhatsApp (10 dígitos)"
+        placeholderTextColor="#8A8F98"
+        value={famTelefono}
+        onChangeText={setFamTelefono}
+        keyboardType="phone-pad"
+      />
+      <Pressable style={styles.button} onPress={handleFamiliar}>
+        <Text style={styles.buttonText}>{famGuardado ? "Actualizar familiar" : "Guardar familiar"}</Text>
+      </Pressable>
 
       <Text style={[styles.label, { marginTop: 28 }]}>Tipo de perfil</Text>
       <View style={styles.tiposFila}>
@@ -234,13 +287,13 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     backgroundColor: "#fff",
   },
-  fichaActiva: { backgroundColor: "#5B8DEF", borderColor: "#5B8DEF" },
+  fichaActiva: { backgroundColor: "#5B52E8", borderColor: "#5B52E8" },
   fichaTexto: { color: "#333", fontSize: 14, fontWeight: "600" },
   fichaTextoActivo: { color: "#fff" },
   input: {
     borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderRadius: 10,
+    borderColor: "#E4E6EB",
+    borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -248,13 +301,13 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   button: {
-    backgroundColor: "#5B8DEF",
-    borderRadius: 10,
-    paddingVertical: 13,
+    backgroundColor: "#1F2A38",
+    borderRadius: 16,
+    paddingVertical: 15,
     alignItems: "center",
     marginBottom: 16,
   },
-  buttonText: { color: "#fff", fontWeight: "700" },
+  buttonText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   link: { color: "#5B8DEF", textAlign: "center", fontSize: 14, marginTop: 4 },
   updateButton: {
     marginTop: 28,
@@ -268,7 +321,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#fff",
-    borderRadius: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "#E4E6EB",
     padding: 14,
     marginBottom: 10,
   },

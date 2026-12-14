@@ -1,7 +1,8 @@
 import { DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { escucharToquesDeNotificacion, pedirPermisoNotificaciones } from "../notificaciones";
+import { pedirPermisoNotificaciones, registrarCategoriasDeAvisos } from "../notificaciones";
+import { escucharNotificaciones, revisarTratamientos } from "../tomas";
 import { iniciarAnalytics } from "../analytics";
 import { obtenerPerfil } from "../db/database";
 import { revisarActualizaciones } from "../actualizaciones";
@@ -20,6 +21,13 @@ export default function RootLayout() {
         await pedirPermisoNotificaciones();
       } catch {}
       try {
+        // Botones "Ya la tomé" / "Aún no" en los avisos de medicamentos
+        await registrarCategoriasDeAvisos();
+      } catch {}
+      try {
+        await revisarTratamientos();
+      } catch {}
+      try {
         const perfil = await obtenerPerfil();
         // Las estadísticas solo arrancan si el usuario dio permiso
         if (perfil?.analytics_permitido) iniciarAnalytics(perfil.usuario_id, perfil.tipo_usuario);
@@ -29,8 +37,8 @@ export default function RootLayout() {
       } catch {}
     })();
 
-    // Si la voz está activa, tocar una notificación la lee en voz alta
-    const suscripcion = escucharToquesDeNotificacion();
+    // Toques y botones de las notificaciones (y voz, si está activa)
+    const suscripcion = escucharNotificaciones();
     return () => suscripcion.remove();
   }, []);
 
@@ -61,6 +69,7 @@ export default function RootLayout() {
         <Stack.Screen name="consentimiento" options={{ headerShown: false }} />
         <Stack.Screen name="perfil-salud" options={{ title: "Mi perfil de salud" }} />
         <Stack.Screen name="yo-ahora" options={{ title: "Yo ahora" }} />
+        <Stack.Screen name="toma" options={{ headerShown: false, presentation: "modal" }} />
       </Stack>
     </ThemeProvider>
   );

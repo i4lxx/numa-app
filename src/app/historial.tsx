@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Cita, listarCitasPasadas, listarTomas, Toma } from "../db/database";
 import Ayuda from "../components/Ayuda";
 import EncabezadoSeccion from "../components/EncabezadoSeccion";
 import Icono from "../components/Icono";
 import { N, SECCIONES } from "../constants/numa";
+import { generarResumenParaDoctor } from "../resumen";
+import { registrarEvento } from "../analytics";
 
 type Evento =
   | { tipo: "toma"; fecha: string; data: Toma }
@@ -23,6 +25,16 @@ function formatearFechaHora(iso: string) {
 
 export default function HistorialScreen() {
   const [eventos, setEventos] = useState<Evento[]>([]);
+
+  async function compartirResumen() {
+    try {
+      const texto = await generarResumenParaDoctor(30);
+      registrarEvento("resumen_compartido");
+      await Share.share({ message: texto, title: "Resumen para mi doctor" });
+    } catch {
+      Alert.alert("No se pudo compartir", "Intenta de nuevo en un momento.");
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -58,12 +70,26 @@ export default function HistorialScreen() {
         keyExtractor={(item, i) => `${item.tipo}-${item.data.id}-${i}`}
         contentContainerStyle={{ padding: 20, paddingTop: 16 }}
         ListHeaderComponent={
-          <EncabezadoSeccion
-            seccion={SECCIONES.historial}
-            icono="historial"
-            titulo="Historial"
-            texto="Todo lo que ya pasó: tus tomas y tus citas, de la más reciente a la más antigua."
-          />
+          <>
+            <EncabezadoSeccion
+              seccion={SECCIONES.historial}
+              icono="historial"
+              titulo="Historial"
+              texto="Todo lo que ya pasó: tus tomas y tus citas, de la más reciente a la más antigua."
+            />
+            <Pressable style={styles.resumen} onPress={compartirResumen}>
+              <View style={styles.resumenIcono}>
+                <Icono nombre="salud" color="#FFFFFF" tamano={22} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.resumenTitulo}>Resumen para tu doctor</Text>
+                <Text style={styles.resumenTexto}>
+                  Tus medicamentos, tomas y citas de los últimos 30 días, listo para enviar.
+                </Text>
+              </View>
+              <Icono nombre="flecha" color={SECCIONES.historial.oscuro} tamano={18} />
+            </Pressable>
+          </>
         }
         ListEmptyComponent={
           <Text style={styles.empty}>Aún no hay historial que mostrar</Text>
@@ -118,4 +144,23 @@ const styles = StyleSheet.create({
   icon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   titulo: { fontSize: 16, fontWeight: "800", color: N.texto },
   subtitulo: { fontSize: 14, color: N.texto2, marginTop: 2 },
+  resumen: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: SECCIONES.historial.suave,
+    borderRadius: 22,
+    padding: 14,
+    marginBottom: 16,
+  },
+  resumenIcono: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: SECCIONES.historial.color,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resumenTitulo: { fontSize: 16, fontWeight: "800", color: N.texto },
+  resumenTexto: { fontSize: 13, color: N.texto2, marginTop: 2, lineHeight: 18 },
 });

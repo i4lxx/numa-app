@@ -93,7 +93,8 @@ export async function programarNotificacion(
   titulo: string,
   cuerpo: string,
   fecha: Date,
-  vozTexto?: string
+  vozTexto?: string,
+  extra?: { categoria?: string; data?: Record<string, unknown> }
 ): Promise<string | null> {
   if (fecha.getTime() <= Date.now()) return null;
 
@@ -102,7 +103,8 @@ export async function programarNotificacion(
       title: titulo,
       body: cuerpo,
       sound: true,
-      data: { voz: vozTexto || limpiarParaVoz(`${titulo}. ${cuerpo}`) },
+      data: { ...(extra?.data || {}), voz: vozTexto || limpiarParaVoz(`${titulo}. ${cuerpo}`) },
+      ...(extra?.categoria ? { categoryIdentifier: extra.categoria } : {}),
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -143,19 +145,91 @@ export async function programarRecordatoriosCita(
   return ids.length ? ids.join(",") : null;
 }
 
+// ---------- Botones en las notificaciones de medicamentos ----------
+// "Ya la tomé" y "Aún no (10 min)" en el aviso; en el segundo aviso (si no se
+// confirmó), también "Avisar a mi familiar" cuando hay un familiar guardado.
+
+export const CATEGORIA_TOMA = "numa_toma";
+export const CATEGORIA_TOMA_FAMILIAR = "numa_toma_familiar";
+
+export async function registrarCategoriasDeAvisos() {
+  try {
+    const basicas = [
+      { identifier: "tomada", buttonTitle: "Ya la tomé", options: { opensAppToForeground: true } },
+      { identifier: "posponer", buttonTitle: "Aún no (10 min)", options: { opensAppToForeground: true } },
+    ];
+    await Notifications.setNotificationCategoryAsync(CATEGORIA_TOMA, basicas);
+    await Notifications.setNotificationCategoryAsync(CATEGORIA_TOMA_FAMILIAR, [
+      ...basicas,
+      { identifier: "familiar", buttonTitle: "Avisar a mi familiar", options: { opensAppToForeground: true } },
+    ]);
+  } catch {}
+}
+
 /** Aviso de la próxima toma de un medicamento (con voz: "Es hora de que tomes ..."). */
 export async function programarMedicamento(
   nombre: string,
   dosis: string | null | undefined,
   personaNombre: string | null | undefined,
-  fecha: Date
+  fecha: Date,
+  medId?: number
 ): Promise<string | null> {
   const detalle = `${nombre}${dosis ? ` (${dosis})` : ""}`;
   const cuerpo = personaNombre ? `${personaNombre}: ${detalle}` : detalle;
   const voz = `Es hora de que ${personaNombre ? `${personaNombre} tome` : "tomes"} ${nombre}${
     dosis ? `, ${dosis}` : ""
   }`;
-  return programarNotificacion("💊 Hora de tu medicamento", cuerpo, fecha, voz);
+  return programarNotificacion(
+    "💊 Hora de tu medicamento",
+    cuerpo,
+    fecha,
+    voz,
+    medId ? { categoria: CATEGORIA_TOMA, data: { tipo: "toma", medId } } : undefined
+  );
+}
+
+/** Segundo aviso, por si la toma no se confirmó: "¿Ya tomaste ...?". */
+export async function programarSeguimientoToma(
+  nombre: string,
+  personaNombre: string | null | undefined,
+  fecha: Date,
+  medId: number,
+  conFamiliar: boolean
+): Promise<string | null> {
+  const quien = personaNombre ? `${personaNombre} ya tomó` : "Ya tomaste";
+  return programarNotificacion(
+    `⏰ ¿${quien} ${nombre}?`,
+    "Aún no se ha confirmado esta toma. Toca para confirmarla o posponla.",
+    fecha,
+    `${quien} ${nombre}? Aún no lo confirmas.`,
+    {
+      categoria: conFamiliar ? CATEGORIA_TOMA_FAMILIAR : CATEGORIA_TOMA,
+      data: { tipo: "toma", medId, seguimiento: true },
+    }
+  );
+}
+
+/** Notificación inmediata (por ejemplo: "se están acabando tus pastillas"). */
+export async function avisoInmediato(titulo: string, cuerpo: string) {
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: titulo, body: cuerpo, sound: true, data: { voz: limpiarParaVoz(`${titulo}. ${cuerpo}`) } },
+      trigger: null,
+    });
+  } catch {}
+}
+
+/** Quita de la barra de notificaciones los avisos ya mostrados de un medicamento. */
+export async function descartarAvisosDeMedicamento(medId: number) {
+  try {
+    const presentes = await Notifications.getPresentedNotificationsAsync();
+    for (const n of presentes) {
+      const d = n.request.content.data as Record<string, unknown> | undefined;
+      if (d && Number(d.medId) === medId) {
+        await Notifications.dismissNotificationAsync(n.request.identifier);
+      }
+    }
+  } catch {}
 }
 
 /** Cancela una o varias notificaciones (ids separados por coma). No truena si ya no existen. */

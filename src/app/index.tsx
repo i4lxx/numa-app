@@ -5,7 +5,7 @@ import {
   Cita,
   hoyLocal,
   listarCitasDeHoy,
-  listarMedicamentos,
+  listarMedicamentosActivos,
   listarTomas,
   Medicamento,
   obtenerPerfil,
@@ -21,6 +21,7 @@ import { PRIVACIDAD_VERSION } from "../privacidad";
 import { Recomendacion, recomendacionesDelDia } from "../recomendaciones";
 import { leerYoAhora, ResultadoYoAhora } from "../yoAhora";
 import TarjetaYoAhora from "../components/TarjetaYoAhora";
+import { confirmarToma, cuandoTexto, quedanPocas, revisarTratamientos } from "../tomas";
 
 type ItemMenu = { label: string; icono: NombreIcono; seccion: Seccion; route: string };
 
@@ -73,6 +74,7 @@ export default function HomeScreen() {
   const [recomendaciones, setRecomendaciones] = useState<Recomendacion[]>([]);
   const [reloj, setReloj] = useState<ResultadoYoAhora | null>(null);
   const [tomasHoy, setTomasHoy] = useState<Toma[]>([]);
+  const [avisoToma, setAvisoToma] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -94,7 +96,8 @@ export default function HomeScreen() {
         setNombre(perfil.nombre);
         setVerPersonas(perfil.tipo_usuario === "cuidador");
         setAdmin(await esAdmin());
-        setMedicamentos(await listarMedicamentos());
+        await revisarTratamientos();
+        setMedicamentos(await listarMedicamentosActivos());
         setCitasHoy(await listarCitasDeHoy());
         const hoy = hoyLocal();
         setTomasHoy((await listarTomas(100)).filter((t) => fechaLocal(t.fecha_hora) === hoy));
@@ -137,6 +140,23 @@ export default function HomeScreen() {
   const sinPendientes = medicamentos.length === 0 && citasHoy.length === 0;
 
   const ultimaToma = tomasHoy[0];
+  const proxima = medicamentos.find((m) => m.proxima_toma) || null;
+  const atrasada = proxima?.proxima_toma ? new Date(proxima.proxima_toma).getTime() < Date.now() : false;
+
+  async function handleYaLaTome() {
+    if (!proxima) return;
+    const r = await confirmarToma(proxima.id);
+    if (r) {
+      setAvisoToma(
+        r.terminado
+          ? `¡Terminaste tu tratamiento de ${proxima.nombre}!`
+          : `Registré tu ${proxima.nombre}. Siguiente ${cuandoTexto(r.siguiente!)}.`
+      );
+    }
+    setMedicamentos(await listarMedicamentosActivos());
+    const hoy = hoyLocal();
+    setTomasHoy((await listarTomas(100)).filter((t) => fechaLocal(t.fecha_hora) === hoy));
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -161,27 +181,54 @@ export default function HomeScreen() {
       </Text>
       <Text style={styles.resumen}>{resumenDelDia(medicamentos.length, citasHoy.length)}</Text>
 
-      {/* ---- Tarjeta principal: tomas de hoy ---- */}
+      {/* ---- Tarjeta principal: próxima toma ---- */}
       <View style={styles.heroe}>
         <View style={styles.heroeMancha} />
         <View style={styles.anillo}>
           <Text style={styles.anilloNumero}>{tomasHoy.length}</Text>
-          <Text style={styles.anilloTexto}>{tomasHoy.length === 1 ? "toma" : "tomas"}</Text>
+          <Text style={styles.anilloTexto}>{tomasHoy.length === 1 ? "toma hoy" : "tomas hoy"}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroeEtiqueta}>Registradas hoy</Text>
-          <Text style={styles.heroeTitulo} numberOfLines={2}>
-            {ultimaToma ? ultimaToma.medicamento_nombre : "Aún no registras tomas"}
-          </Text>
-          <Text style={styles.heroeDetalle}>
-            {ultimaToma ? `Última a las ${horaCorta(ultimaToma.fecha_hora)}` : "Márcalas cuando te las tomes"}
-          </Text>
-          <Pressable style={styles.heroeBoton} onPress={() => router.push("/seguimiento")}>
-            <Icono nombre="check" color={N.marino} tamano={16} />
-            <Text style={styles.heroeBotonTexto}>Registrar toma</Text>
-          </Pressable>
+          {proxima ? (
+            <>
+              <Text style={styles.heroeEtiqueta}>{atrasada ? "Toma pendiente" : "Próxima toma"}</Text>
+              <Text style={styles.heroeTitulo} numberOfLines={2}>
+                {proxima.nombre}
+                {proxima.dosis ? ` ${proxima.dosis}` : ""}
+              </Text>
+              <Text style={styles.heroeDetalle}>
+                {proxima.persona_nombre ? `${proxima.persona_nombre} · ` : ""}
+                {atrasada ? "Era " : ""}
+                {cuandoTexto(proxima.proxima_toma!)}
+              </Text>
+              <Pressable style={styles.heroeBoton} onPress={handleYaLaTome}>
+                <Icono nombre="check" color={N.marino} tamano={16} />
+                <Text style={styles.heroeBotonTexto}>Ya la tomé</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={styles.heroeEtiqueta}>Tus tomas</Text>
+              <Text style={styles.heroeTitulo} numberOfLines={2}>
+                {ultimaToma ? ultimaToma.medicamento_nombre : "Sin medicamentos por ahora"}
+              </Text>
+              <Text style={styles.heroeDetalle}>
+                {ultimaToma ? `Última a las ${horaCorta(ultimaToma.fecha_hora)}` : "Agrega uno y yo te aviso"}
+              </Text>
+              <Pressable style={styles.heroeBoton} onPress={() => router.push("/medicamentos")}>
+                <Icono nombre="agregar" color={N.marino} tamano={16} />
+                <Text style={styles.heroeBotonTexto}>Agregar medicamento</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
+      {avisoToma ? (
+        <View style={styles.avisoToma}>
+          <Icono nombre="check" color={SECCIONES.citas.oscuro} tamano={18} />
+          <Text style={styles.avisoTomaTexto}>{avisoToma}</Text>
+        </View>
+      ) : null}
 
       {/* ---- Tu día ---- */}
       <View style={styles.seccionTitulo}>
@@ -215,8 +262,14 @@ export default function HomeScreen() {
                   </Text>
                   <Text style={styles.filaDetalle}>
                     {m.persona_nombre ? `${m.persona_nombre} · ` : ""}cada {m.frecuencia_horas} h
+                    {quedanPocas(m) ? ` · quedan ${m.cantidad}` : ""}
                   </Text>
                 </View>
+                {m.proxima_toma ? (
+                  <Text style={[styles.pastilla, { color: N.acento, backgroundColor: N.acentoSuave }]}>
+                    {horaCorta(m.proxima_toma)}
+                  </Text>
+                ) : null}
               </View>
             ))}
             {citasHoy.map((c, i) => (
@@ -383,6 +436,17 @@ const styles = StyleSheet.create({
     minHeight: 42,
   },
   heroeBotonTexto: { color: N.marino, fontWeight: "800", fontSize: 14 },
+  avisoToma: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: SECCIONES.citas.suave,
+    borderRadius: 16,
+    padding: 12,
+    marginTop: -12,
+    marginBottom: 20,
+  },
+  avisoTomaTexto: { flex: 1, color: SECCIONES.citas.oscuro, fontWeight: "700", fontSize: 14 },
   seccionTitulo: {
     flexDirection: "row",
     justifyContent: "space-between",
