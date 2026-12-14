@@ -29,6 +29,26 @@ import { N, SECCIONES } from "../constants/numa";
 import SelectorFechaHora from "../components/SelectorFechaHora";
 import SelectorPersona from "../components/SelectorPersona";
 
+/** "Hoy", "Mañana", "En 3 días" o "Pasada" para la etiqueta de cada cita. */
+function etiquetaCita(fecha: string): { texto: string; pasada: boolean; hoy: boolean } {
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const d = new Date(`${fecha}T00:00:00`);
+  const dias = Math.round((d.getTime() - hoy.getTime()) / (24 * 3600 * 1000));
+  if (Number.isNaN(dias)) return { texto: "", pasada: false, hoy: false };
+  if (dias < 0) return { texto: "Pasada", pasada: true, hoy: false };
+  if (dias === 0) return { texto: "Hoy", pasada: false, hoy: true };
+  if (dias === 1) return { texto: "Mañana", pasada: false, hoy: false };
+  return { texto: `En ${dias} días`, pasada: false, hoy: false };
+}
+
+/** "lunes 15 de diciembre" a partir de AAAA-MM-DD. */
+function fechaLarga(fecha: string) {
+  const d = new Date(`${fecha}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return fecha;
+  return d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+}
+
 export default function CitasScreen() {
   const [citas, setCitas] = useState<Cita[]>([]);
   const [personas, setPersonas] = useState<Persona[]>([]);
@@ -39,7 +59,11 @@ export default function CitasScreen() {
   const [notas, setNotas] = useState("");
 
   const cargar = useCallback(async () => {
-    setCitas(await listarCitas());
+    // Primero las próximas (de la más cercana a la más lejana), luego las pasadas
+    const todas = await listarCitas();
+    const proximas = todas.filter((c) => !etiquetaCita(c.fecha).pasada);
+    const pasadas = todas.filter((c) => etiquetaCita(c.fecha).pasada).reverse();
+    setCitas([...proximas, ...pasadas]);
     setPersonas(await listarPersonas());
   }, []);
 
@@ -142,15 +166,27 @@ export default function CitasScreen() {
         ListEmptyComponent={<Text style={styles.empty}>Aún no tienes citas guardadas</Text>}
         contentContainerStyle={{ paddingBottom: 40 }}
         renderItem={({ item }) => (
-          <View style={styles.row}>
+          <View style={[styles.row, etiquetaCita(item.fecha).pasada && { opacity: 0.6 }]}>
             <View style={styles.rowIcono}>
               <Icono nombre="citas" color={SECCIONES.citas.oscuro} tamano={22} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>{item.titulo}</Text>
               <Text style={styles.rowSubtitle}>
-                {item.fecha} {item.hora ? `· ${item.hora}` : ""}
+                {fechaLarga(item.fecha)}
+                {item.hora ? ` · ${item.hora}` : ""}
               </Text>
+              {etiquetaCita(item.fecha).texto ? (
+                <Text
+                  style={[
+                    styles.etiqueta,
+                    etiquetaCita(item.fecha).hoy && { backgroundColor: SECCIONES.citas.color, color: "#FFFFFF" },
+                    etiquetaCita(item.fecha).pasada && { backgroundColor: N.bordeSuave, color: N.texto2 },
+                  ]}
+                >
+                  {etiquetaCita(item.fecha).texto}
+                </Text>
+              ) : null}
               {item.persona_nombre ? (
                 <Text style={styles.rowPersona}>Para {item.persona_nombre}</Text>
               ) : null}
@@ -225,6 +261,18 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 17, fontWeight: "800", color: N.texto },
   rowSubtitle: { fontSize: 14, color: N.texto2, marginTop: 2 },
   rowPersona: { fontSize: 13, color: SECCIONES.citas.oscuro, marginTop: 3, fontWeight: "700" },
+  etiqueta: {
+    alignSelf: "flex-start",
+    marginTop: 6,
+    fontSize: 12,
+    fontWeight: "800",
+    color: SECCIONES.citas.oscuro,
+    backgroundColor: SECCIONES.citas.suave,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
   deleteButton: {
     width: 44,
     height: 44,
