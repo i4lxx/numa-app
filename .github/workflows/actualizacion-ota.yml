@@ -17,6 +17,7 @@ on:
     paths:
       - "src/**"
       - "assets/**"
+      - ".github/workflows/actualizacion-ota.yml"
 
 concurrency:
   group: actualizacion-ota
@@ -42,15 +43,14 @@ jobs:
       - name: Mensaje de la actualización
         run: echo "MSG=$(git log -1 --pretty=%s)" >> "$GITHUB_ENV"
 
+      # Solo Android e iPhone: la versión web no compila por expo-sqlite (wasm).
       # El APK de Android se compiló con el perfil "preview" (canal preview)
       - name: Publicar para Android (canal preview)
         run: |
-          npx eas-cli update --channel preview --environment preview --message "$MSG" --non-interactive \
-            || npx eas-cli update --channel preview --message "$MSG" --non-interactive
+          npx eas-cli update --channel preview --platform android --environment preview --message "$MSG" --non-interactive
 
       # Las builds de iPhone hechas en GitHub buscan el canal "ios" (ver app.json)
       - name: Publicar para iPhone (canal ios)
         continue-on-error: true
         run: |
-          npx eas-cli update --channel ios --environment preview --message "$MSG" --non-interactive \
-            || npx eas-cli update --channel ios --message "$MSG" --non-interactive
+          npx eas-cli update --channel ios --platform ios --environment preview --message "$MSG" --non-interactive
