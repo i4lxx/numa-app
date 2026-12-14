@@ -1,4 +1,5 @@
 import * as Notifications from "expo-notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { Alert } from "react-native";
 import {
@@ -328,12 +329,28 @@ function irA(ruta: string, params?: Record<string, string>) {
 }
 
 const atendidas = new Set<string>();
+const CLAVE_ATENDIDAS = "numa_respuestas_atendidas";
+
+/** Evita atender dos veces la misma respuesta (por ejemplo, al reabrir la app). */
+async function yaAtendida(clave: string): Promise<boolean> {
+  if (atendidas.has(clave)) return true;
+  atendidas.add(clave);
+  try {
+    const txt = await AsyncStorage.getItem(CLAVE_ATENDIDAS);
+    const lista: string[] = txt ? JSON.parse(txt) : [];
+    if (lista.includes(clave)) return true;
+    await AsyncStorage.setItem(CLAVE_ATENDIDAS, JSON.stringify([...lista, clave].slice(-30)));
+  } catch {}
+  return false;
+}
 
 /** Qué hacer cuando el usuario toca una notificación o uno de sus botones. */
 export async function manejarRespuesta(resp: Notifications.NotificationResponse) {
   const clave = `${resp.notification.request.identifier}:${resp.actionIdentifier}`;
-  if (atendidas.has(clave)) return;
-  atendidas.add(clave);
+  if (await yaAtendida(clave)) return;
+  try {
+    await Notifications.clearLastNotificationResponseAsync();
+  } catch {}
 
   const data = (resp.notification.request.content.data || {}) as Record<string, unknown>;
   const accion = resp.actionIdentifier;
@@ -370,10 +387,7 @@ export function escucharNotificaciones() {
   (async () => {
     try {
       const ultima = await Notifications.getLastNotificationResponseAsync();
-      if (ultima) {
-        await manejarRespuesta(ultima);
-        await Notifications.clearLastNotificationResponseAsync();
-      }
+      if (ultima) await manejarRespuesta(ultima);
     } catch {}
   })();
   return sub;
