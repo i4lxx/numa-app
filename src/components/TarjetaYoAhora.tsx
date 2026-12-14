@@ -24,7 +24,7 @@ export default function TarjetaYoAhora({ datos }: { datos: ResultadoYoAhora | nu
   return (
     <Pressable style={styles.caja} onPress={() => router.push("/yo-ahora")}>
       <View style={styles.encabezado}>
-        <Text style={styles.titulo}>⌚ Yo ahora</Text>
+        <Text style={styles.titulo}>Yo ahora</Text>
         <Text style={styles.verTodo}>Ver todo ›</Text>
       </View>
 
@@ -52,8 +52,8 @@ export default function TarjetaYoAhora({ datos }: { datos: ResultadoYoAhora | nu
 
 const styles = StyleSheet.create({
   caja: {
-    backgroundColor: "#FFF0F3",
-    borderRadius: 18,
+    backgroundColor: "#FBE5E4",
+    borderRadius: 24,
     padding: 18,
     marginBottom: 16,
   },
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
   dato: {
     width: "48%",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 12,
     marginBottom: 8,
   },

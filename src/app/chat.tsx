@@ -17,6 +17,8 @@ import { cancelarNotificacion, programarNotificacion } from "../notificaciones";
 import { crearEventoCalendario } from "../calendario";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
+import Icono from "../components/Icono";
+import { N, SECCIONES } from "../constants/numa";
 import { preguntarNuma } from "../geminiChat";
 
 type Mensaje = {
@@ -157,7 +159,7 @@ export default function ChatScreen() {
     >
       <Ayuda
         screenKey="chat"
-        titulo="💬 Chat con Numa"
+        titulo="Chat con Numa"
         texto="Escríbele como a una persona. Puedes pedirle que agende algo ('recuérdame llamar a mamá el viernes a las 6pm') — te muestra lo que entendió antes de guardar. O simplemente platica con ella: pregúntale para qué sirve un medicamento, o algo que quieras investigar."
       />
       <FlatList
@@ -180,25 +182,28 @@ export default function ChatScreen() {
 
             {item.datos && (
               <View>
+                <Text style={styles.tarjetaIntro}>¡Claro! Esto es lo que entendí:</Text>
+                <View style={styles.tarjetaCaja}>
                 <Text style={styles.tarjetaTitulo}>
                   {NOMBRES_CATEGORIA[item.datos.categoria] || "Recordatorio"}
                 </Text>
                 {item.datos.titulo && (
-                  <Text style={styles.tarjetaLinea}>📌 {item.datos.titulo}</Text>
+                  <Text style={styles.tarjetaLinea}>{item.datos.titulo}</Text>
                 )}
                 {item.datos.fecha && (
                   <Text style={styles.tarjetaLinea}>
-                    📅 {item.datos.fecha}
+                    {item.datos.fecha}
                     {item.datos.hora ? ` · ${item.datos.hora}` : ""}
                   </Text>
                 )}
                 {item.datos.persona && (
-                  <Text style={styles.tarjetaLinea}>👤 {item.datos.persona}</Text>
+                  <Text style={styles.tarjetaLinea}>Para {item.datos.persona}</Text>
                 )}
                 {item.datos.detalle && (
-                  <Text style={styles.tarjetaLinea}>📝 {item.datos.detalle}</Text>
+                  <Text style={styles.tarjetaDetalle}>{item.datos.detalle}</Text>
                 )}
 
+                </View>
                 {item.estado === "pendiente" && (
                   <View style={styles.accionesRow}>
                     <Pressable
@@ -211,12 +216,12 @@ export default function ChatScreen() {
                       style={styles.botonConfirmar}
                       onPress={() => handleConfirmar(item.id, item.datos!)}
                     >
-                      <Text style={styles.botonConfirmarTexto}>✅ Guardar</Text>
+                      <Text style={styles.botonConfirmarTexto}>Guardar</Text>
                     </Pressable>
                   </View>
                 )}
                 {item.estado === "confirmado" && (
-                  <Text style={styles.estadoTexto}>✅ Guardado</Text>
+                  <Text style={styles.estadoTexto}>Guardado. Yo te aviso.</Text>
                 )}
                 {item.estado === "cancelado" && (
                   <Text style={styles.estadoTextoCancelado}>Cancelado</Text>
@@ -229,7 +234,7 @@ export default function ChatScreen() {
 
       {cargando && (
         <View style={styles.cargandoBox}>
-          <ActivityIndicator color="#5B8DEF" />
+          <ActivityIndicator color={SECCIONES.chat.color} />
           <Text style={styles.cargandoTexto}>Numa está pensando...</Text>
         </View>
       )}
@@ -238,14 +243,14 @@ export default function ChatScreen() {
         <TextInput
           style={styles.input}
           placeholder="Escríbele a Numa..."
-          placeholderTextColor="#666"
+          placeholderTextColor="#8A8F98"
           value={texto}
           onChangeText={setTexto}
           onSubmitEditing={handleEnviar}
           returnKeyType="send"
         />
-        <Pressable style={styles.enviarButton} onPress={handleEnviar}>
-          <Text style={styles.enviarTexto}>➤</Text>
+        <Pressable style={styles.enviarButton} onPress={handleEnviar} accessibilityLabel="Enviar">
+          <Icono nombre="enviar" color="#FFFFFF" tamano={20} />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -253,75 +258,93 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAFAFA" },
+  container: { flex: 1, backgroundColor: N.fondo },
   bubble: {
     maxWidth: "85%",
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: 22,
+    padding: 13,
     marginBottom: 10,
   },
   bubbleUser: {
-    backgroundColor: "#5B8DEF",
+    backgroundColor: N.acento,
     alignSelf: "flex-end",
-    borderBottomRightRadius: 4,
+    borderBottomRightRadius: 6,
   },
   bubbleNuma: {
-    backgroundColor: "#fff",
+    backgroundColor: N.superficie,
     alignSelf: "flex-start",
-    borderBottomLeftRadius: 4,
+    borderBottomLeftRadius: 6,
     borderWidth: 1,
-    borderColor: "#EEE",
+    borderColor: N.borde,
   },
-  textoUser: { color: "#fff", fontSize: 15 },
-  textoNuma: { color: "#222", fontSize: 15 },
-  tarjetaTitulo: { fontWeight: "700", fontSize: 14, color: "#5B8DEF", marginBottom: 6 },
-  tarjetaLinea: { fontSize: 14, color: "#333", marginBottom: 3 },
+  textoUser: { color: "#fff", fontSize: 15, lineHeight: 21 },
+  textoNuma: { color: N.texto, fontSize: 15, lineHeight: 21 },
+  tarjetaIntro: { fontSize: 14, color: N.texto, marginBottom: 8 },
+  tarjetaCaja: { backgroundColor: "#F5F4FE", borderRadius: 16, padding: 12 },
+  tarjetaTitulo: {
+    alignSelf: "flex-start",
+    fontWeight: "800",
+    fontSize: 12,
+    color: "#fff",
+    backgroundColor: SECCIONES.chat.color,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+    marginBottom: 8,
+  },
+  tarjetaLinea: { fontSize: 15, fontWeight: "700", color: N.texto, marginBottom: 4 },
+  tarjetaDetalle: { fontSize: 14, color: N.texto2, marginBottom: 3 },
   accionesRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   botonCancelar: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 8,
+    minHeight: 44,
+    borderRadius: 14,
     alignItems: "center",
-    backgroundColor: "#F0F0F0",
+    justifyContent: "center",
+    backgroundColor: N.bordeSuave,
   },
-  botonCancelarTexto: { color: "#666", fontWeight: "600", fontSize: 13 },
+  botonCancelarTexto: { color: N.texto2, fontWeight: "700", fontSize: 14 },
   botonConfirmar: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: 8,
+    minHeight: 44,
+    borderRadius: 14,
     alignItems: "center",
-    backgroundColor: "#4CAF93",
+    justifyContent: "center",
+    backgroundColor: SECCIONES.citas.color,
   },
-  botonConfirmarTexto: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  estadoTexto: { color: "#4CAF93", fontWeight: "600", marginTop: 8, fontSize: 13 },
-  estadoTextoCancelado: { color: "#999", marginTop: 8, fontSize: 13 },
+  botonConfirmarTexto: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  estadoTexto: { color: SECCIONES.citas.oscuro, fontWeight: "700", marginTop: 8, fontSize: 13 },
+  estadoTextoCancelado: { color: N.texto2, marginTop: 8, fontSize: 13 },
   cargandoBox: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
-  cargandoTexto: { color: "#888", fontSize: 13 },
+  cargandoTexto: { color: N.texto2, fontSize: 13 },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     padding: 12,
+    paddingBottom: 16,
     borderTopWidth: 1,
-    borderTopColor: "#EEE",
-    backgroundColor: "#fff",
+    borderTopColor: N.borde,
+    backgroundColor: N.superficie,
   },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    borderColor: N.borde,
+    backgroundColor: N.fondo,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    minHeight: 48,
     fontSize: 15,
+    color: N.texto,
     marginRight: 8,
   },
   enviarButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#5B8DEF",
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: N.acento,
     alignItems: "center",
     justifyContent: "center",
   },
-  enviarTexto: { color: "#fff", fontSize: 18 },
 });

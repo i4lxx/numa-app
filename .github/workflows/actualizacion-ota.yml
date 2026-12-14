@@ -1,0 +1,56 @@
+# Publica una actualización "por aire" (EAS Update) de Numa.
+# Las apps ya instaladas la descargan solas al abrirse, sin instalar otro APK.
+#
+# Se ejecuta sola cada vez que se sube código de pantallas o imágenes a master,
+# y también a mano: GitHub -> Actions -> "Publicar actualización OTA" -> Run workflow.
+#
+# Importante: solo sirve para cambios de JavaScript/diseño. Si se agrega una
+# librería nativa nueva o se cambia la versión en app.json, hay que compilar un
+# APK nuevo con "Publicar APK de Android".
+
+name: Publicar actualización OTA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "src/**"
+      - "assets/**"
+
+concurrency:
+  group: actualizacion-ota
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Mensaje de la actualización
+        run: echo "MSG=$(git log -1 --pretty=%s)" >> "$GITHUB_ENV"
+
+      # El APK de Android se compiló con el perfil "preview" (canal preview)
+      - name: Publicar para Android (canal preview)
+        run: |
+          npx eas-cli update --channel preview --environment preview --message "$MSG" --non-interactive \
+            || npx eas-cli update --channel preview --message "$MSG" --non-interactive
+
+      # Las builds de iPhone hechas en GitHub buscan el canal "ios" (ver app.json)
+      - name: Publicar para iPhone (canal ios)
+        continue-on-error: true
+        run: |
+          npx eas-cli update --channel ios --environment preview --message "$MSG" --non-interactive \
+            || npx eas-cli update --channel ios --message "$MSG" --non-interactive

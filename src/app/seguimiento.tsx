@@ -11,6 +11,9 @@ import {
 import { cancelarNotificacion, programarMedicamento } from "../notificaciones";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
+import EncabezadoSeccion from "../components/EncabezadoSeccion";
+import Icono from "../components/Icono";
+import { N, SECCIONES } from "../constants/numa";
 
 type Fila = Medicamento & { ultimaToma: string | null };
 
@@ -71,13 +74,21 @@ export default function SeguimientoScreen() {
     <View style={styles.container}>
       <Ayuda
         screenKey="seguimiento"
-        titulo="📈 Seguimiento"
-        texto="Cada vez que tomes un medicamento, toca '✅ Tomado' aquí. Numa registra la hora exacta y reprograma tu siguiente aviso automáticamente a partir de ese momento."
+        titulo="Seguimiento"
+        texto="Cada vez que tomes un medicamento, toca 'Tomado' aquí. Numa registra la hora exacta y reprograma tu siguiente aviso automáticamente a partir de ese momento."
       />
       <FlatList
         data={filas}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ padding: 20 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 16 }}
+        ListHeaderComponent={
+          <EncabezadoSeccion
+            seccion={SECCIONES.seguimiento}
+            icono="seguimiento"
+            titulo="Seguimiento"
+            texto="Toca «Tomado» cuando te tomes una medicina y yo reprogramo tu siguiente aviso."
+          />
+        }
         ListEmptyComponent={
           <Text style={styles.empty}>
             Aún no tienes medicamentos para dar seguimiento
@@ -85,10 +96,13 @@ export default function SeguimientoScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.card}>
+            <View style={styles.cardIcono}>
+              <Icono nombre="medicamentos" color={SECCIONES.medicamentos.oscuro} tamano={22} />
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.nombre}>💊 {item.nombre}</Text>
+              <Text style={styles.nombre}>{item.nombre}</Text>
               {item.persona_nombre ? (
-                <Text style={styles.persona}>👤 {item.persona_nombre}</Text>
+                <Text style={styles.persona}>Para {item.persona_nombre}</Text>
               ) : null}
               <Text style={styles.detalle}>
                 {item.dosis ? `${item.dosis} · ` : ""}cada {item.frecuencia_horas}h
@@ -100,7 +114,8 @@ export default function SeguimientoScreen() {
               </Text>
             </View>
             <Pressable style={styles.tomarButton} onPress={() => handleTomado(item)}>
-              <Text style={styles.tomarText}>✅ Tomado</Text>
+              <Icono nombre="check" color="#FFFFFF" tamano={18} />
+              <Text style={styles.tomarText}>Tomado</Text>
             </Pressable>
           </View>
         )}
@@ -110,25 +125,39 @@ export default function SeguimientoScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAFAFA" },
-  empty: { textAlign: "center", color: "#222", marginTop: 20, fontSize: 16 },
+  container: { flex: 1, backgroundColor: N.fondo },
+  empty: { textAlign: "center", color: N.texto2, marginTop: 20, fontSize: 15 },
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: N.superficie,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: N.borde,
     padding: 14,
     marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
   },
-  nombre: { fontSize: 16, fontWeight: "600", color: "#222" },
-  detalle: { fontSize: 15, color: "#333", marginTop: 2 },
-  persona: { fontSize: 13, color: "#5B8DEF", fontWeight: "600", marginTop: 2 },
-  ultima: { fontSize: 12, color: "#B07CD8", marginTop: 4 },
+  cardIcono: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: SECCIONES.medicamentos.suave,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nombre: { fontSize: 17, fontWeight: "800", color: N.texto },
+  detalle: { fontSize: 14, color: N.texto2, marginTop: 2 },
+  persona: { fontSize: 13, color: SECCIONES.medicamentos.oscuro, fontWeight: "700", marginTop: 2 },
+  ultima: { fontSize: 12, color: SECCIONES.historial.oscuro, fontWeight: "600", marginTop: 4 },
   tomarButton: {
-    backgroundColor: "#4CAF93",
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    backgroundColor: SECCIONES.citas.color,
+    borderRadius: 16,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
-  tomarText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  tomarText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 });

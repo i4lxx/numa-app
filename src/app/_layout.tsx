@@ -40,20 +40,20 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerBackButtonDisplayMode: "minimal", // solo la flecha, sin el texto "index"
-          headerTintColor: "#5B8DEF",
+          headerTintColor: "#1F2A38",
           headerStyle: { backgroundColor: "#FAFAFA" },
-          headerTitleStyle: { color: "#222" },
+          headerTitleStyle: { color: "#222", fontWeight: "800" },
           headerShadowVisible: false,
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-        <Stack.Screen name="chat" options={{ title: "Chat con Numa" }} />
-        <Stack.Screen name="medicamentos" options={{ title: "Medicamentos" }} />
-        <Stack.Screen name="citas" options={{ title: "Citas" }} />
-        <Stack.Screen name="escanear" options={{ title: "Escanear receta" }} />
-        <Stack.Screen name="seguimiento" options={{ title: "Seguimiento" }} />
-        <Stack.Screen name="historial" options={{ title: "Historial" }} />
+        <Stack.Screen name="chat" options={{ title: "Numa" }} />
+        <Stack.Screen name="medicamentos" options={{ title: "" }} />
+        <Stack.Screen name="citas" options={{ title: "" }} />
+        <Stack.Screen name="escanear" options={{ title: "" }} />
+        <Stack.Screen name="seguimiento" options={{ title: "" }} />
+        <Stack.Screen name="historial" options={{ title: "" }} />
         <Stack.Screen name="personas" options={{ title: "Personas a cargo" }} />
         <Stack.Screen name="ajustes" options={{ title: "Ajustes" }} />
         <Stack.Screen name="legal" options={{ title: "Términos y privacidad" }} />

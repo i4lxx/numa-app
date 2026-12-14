@@ -15,6 +15,9 @@ import { DatosReceta, leerRecetaFoto, MedicamentoDetectado } from "../api/ia";
 import { agregarMedicamento, obtenerPerfil } from "../db/database";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
+import EncabezadoSeccion from "../components/EncabezadoSeccion";
+import Icono from "../components/Icono";
+import { N, SECCIONES } from "../constants/numa";
 
 export default function EscanearScreen() {
   const router = useRouter();
@@ -104,17 +107,29 @@ export default function EscanearScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Ayuda
         screenKey="escanear"
-        titulo="📷 Escanear receta"
+        titulo="Escanear receta"
         texto="Toma o elige una foto de una receta médica. Numa la lee con IA y te muestra los medicamentos que detectó, para que confirmes antes de guardar nada."
       />
+      <View style={{ width: "100%" }}>
+        <EncabezadoSeccion
+          seccion={SECCIONES.escanear}
+          icono="escanear"
+          titulo="Escanear receta"
+          texto="Toma una foto de la receta. La leo y te muestro lo que entendí antes de guardar."
+        />
+      </View>
       {!fotoUri && (
         <View style={styles.botones}>
           <Pressable style={styles.actionButton} onPress={() => elegirFoto(true)}>
-            <Text style={styles.actionEmoji}>📷</Text>
+            <View style={styles.actionIcono}>
+              <Icono nombre="escanear" color={SECCIONES.escanear.oscuro} tamano={28} />
+            </View>
             <Text style={styles.actionText}>Tomar foto</Text>
           </Pressable>
           <Pressable style={styles.actionButton} onPress={() => elegirFoto(false)}>
-            <Text style={styles.actionEmoji}>🖼️</Text>
+            <View style={styles.actionIcono}>
+              <Icono nombre="galeria" color={SECCIONES.escanear.oscuro} tamano={28} />
+            </View>
             <Text style={styles.actionText}>Elegir de galería</Text>
           </Pressable>
         </View>
@@ -124,7 +139,7 @@ export default function EscanearScreen() {
 
       {cargando && (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#F0A24B" />
+          <ActivityIndicator size="large" color={SECCIONES.escanear.color} />
           <Text style={styles.loadingText}>Leyendo tu receta...</Text>
         </View>
       )}
@@ -133,11 +148,11 @@ export default function EscanearScreen() {
         <View style={styles.resultBox}>
           <Text style={styles.resultTitle}>Esto detecté:</Text>
           {segundos !== null && (
-            <Text style={styles.tiempo}>⚡ Leída en {segundos.toFixed(1)} s</Text>
+            <Text style={styles.tiempo}>Leída en {segundos.toFixed(1)} s</Text>
           )}
           {resultado.medicamentos.map((m: MedicamentoDetectado, i: number) => (
             <View key={i} style={styles.medRow}>
-              <Text style={styles.medNombre}>💊 {m.nombre}</Text>
+              <Text style={styles.medNombre}>{m.nombre}</Text>
               <Text style={styles.medDetalle}>
                 {m.dosis || "sin dosis"} · cada {m.frecuencia_horas || "?"}h
                 {m.duracion_dias ? ` · ${m.duracion_dias} días` : ""}
@@ -145,7 +160,7 @@ export default function EscanearScreen() {
             </View>
           ))}
           {resultado.doctor && <Text style={styles.meta}>Doctor: {resultado.doctor}</Text>}
-          {resultado.notas && <Text style={styles.meta}>⚠️ {resultado.notas}</Text>}
+          {resultado.notas && <Text style={styles.meta}>Nota: {resultado.notas}</Text>}
 
           <View style={styles.confirmRow}>
             <Pressable style={styles.cancelButton} onPress={handleCancelar}>
@@ -157,7 +172,7 @@ export default function EscanearScreen() {
               disabled={guardando}
             >
               <Text style={styles.confirmText}>
-                {guardando ? "Guardando..." : "✅ Guardar"}
+                {guardando ? "Guardando..." : "Guardar"}
               </Text>
             </Pressable>
           </View>
@@ -174,58 +189,76 @@ export default function EscanearScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAFAFA" },
-  content: { padding: 20, paddingTop: 30, alignItems: "center" },
-  botones: { width: "100%", gap: 16 },
+  container: { flex: 1, backgroundColor: N.fondo },
+  content: { padding: 20, paddingTop: 16, alignItems: "center" },
+  botones: { width: "100%", flexDirection: "row", gap: 12 },
   actionButton: {
-    backgroundColor: "#fff",
-    borderRadius: 18,
-    paddingVertical: 30,
+    flex: 1,
+    backgroundColor: N.superficie,
+    borderRadius: N.radio,
+    paddingVertical: 26,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#EEE",
+    borderColor: N.borde,
   },
-  actionEmoji: { fontSize: 34, marginBottom: 8 },
-  actionText: { fontSize: 16, fontWeight: "600", color: "#333" },
+  actionIcono: {
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: SECCIONES.escanear.suave,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  actionText: { fontSize: 15, fontWeight: "800", color: N.texto },
   preview: {
     width: "100%",
     height: 260,
-    borderRadius: 16,
+    borderRadius: N.radio,
     marginBottom: 16,
     resizeMode: "cover",
   },
   loadingBox: { alignItems: "center", marginTop: 20 },
-  loadingText: { marginTop: 10, color: "#333", fontSize: 15 },
+  loadingText: { marginTop: 10, color: N.texto2, fontSize: 15 },
   resultBox: {
     width: "100%",
-    backgroundColor: "#fff",
-    borderRadius: 16,
+    backgroundColor: N.superficie,
+    borderRadius: N.radio,
+    borderWidth: 1,
+    borderColor: N.borde,
     padding: 16,
     marginTop: 10,
   },
-  resultTitle: { fontSize: 16, fontWeight: "700", marginBottom: 4, color: "#222" },
-  tiempo: { fontSize: 13, fontWeight: "600", color: "#4CAF93", marginBottom: 10 },
-  medRow: { marginBottom: 10 },
-  medNombre: { fontSize: 15, fontWeight: "600", color: "#222" },
-  medDetalle: { fontSize: 14, color: "#333", marginTop: 2 },
-  meta: { fontSize: 14, color: "#333", marginTop: 4 },
+  resultTitle: { fontSize: 18, fontWeight: "800", marginBottom: 4, color: N.texto },
+  tiempo: { fontSize: 13, fontWeight: "700", color: SECCIONES.citas.oscuro, marginBottom: 10 },
+  medRow: {
+    marginBottom: 8,
+    backgroundColor: SECCIONES.escanear.suave,
+    borderRadius: 16,
+    padding: 12,
+  },
+  medNombre: { fontSize: 16, fontWeight: "800", color: N.texto },
+  medDetalle: { fontSize: 14, color: N.texto2, marginTop: 2 },
+  meta: { fontSize: 14, color: N.texto2, marginTop: 4 },
   confirmRow: { flexDirection: "row", gap: 10, marginTop: 16 },
   cancelButton: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
+    minHeight: 50,
+    borderRadius: 16,
     alignItems: "center",
-    backgroundColor: "#F0F0F0",
+    justifyContent: "center",
+    backgroundColor: N.bordeSuave,
   },
-  cancelText: { color: "#666", fontWeight: "600" },
+  cancelText: { color: N.texto2, fontWeight: "700", fontSize: 15 },
   confirmButton: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
+    minHeight: 50,
+    borderRadius: 16,
     alignItems: "center",
-    backgroundColor: "#4CAF93",
+    justifyContent: "center",
+    backgroundColor: SECCIONES.citas.color,
   },
-  confirmText: { color: "#fff", fontWeight: "700" },
-  retryButton: { marginTop: 20 },
-  retryText: { color: "#5B8DEF", fontWeight: "600" },
+  confirmText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  retryButton: { marginTop: 20, minHeight: 44, justifyContent: "center" },
+  retryText: { color: N.acento, fontWeight: "700", fontSize: 15 },
 });

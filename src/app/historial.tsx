@@ -3,6 +3,9 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Cita, listarCitasPasadas, listarTomas, Toma } from "../db/database";
 import Ayuda from "../components/Ayuda";
+import EncabezadoSeccion from "../components/EncabezadoSeccion";
+import Icono from "../components/Icono";
+import { N, SECCIONES } from "../constants/numa";
 
 type Evento =
   | { tipo: "toma"; fecha: string; data: Toma }
@@ -47,20 +50,30 @@ export default function HistorialScreen() {
     <View style={styles.container}>
       <Ayuda
         screenKey="historial"
-        titulo="📋 Historial"
+        titulo="Historial"
         texto="Aquí ves todo lo que ya pasó: cada vez que marcaste un medicamento como tomado, y tus citas anteriores, ordenadas de la más reciente a la más antigua."
       />
       <FlatList
         data={eventos}
         keyExtractor={(item, i) => `${item.tipo}-${item.data.id}-${i}`}
-        contentContainerStyle={{ padding: 20 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 16 }}
+        ListHeaderComponent={
+          <EncabezadoSeccion
+            seccion={SECCIONES.historial}
+            icono="historial"
+            titulo="Historial"
+            texto="Todo lo que ya pasó: tus tomas y tus citas, de la más reciente a la más antigua."
+          />
+        }
         ListEmptyComponent={
           <Text style={styles.empty}>Aún no hay historial que mostrar</Text>
         }
         renderItem={({ item }) =>
           item.tipo === "toma" ? (
             <View style={styles.row}>
-              <Text style={styles.icon}>💊</Text>
+              <View style={[styles.icon, { backgroundColor: SECCIONES.medicamentos.suave }]}>
+                <Icono nombre="medicamentos" color={SECCIONES.medicamentos.oscuro} tamano={20} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.titulo}>{item.data.medicamento_nombre}</Text>
                 <Text style={styles.subtitulo}>
@@ -70,7 +83,9 @@ export default function HistorialScreen() {
             </View>
           ) : (
             <View style={styles.row}>
-              <Text style={styles.icon}>📅</Text>
+              <View style={[styles.icon, { backgroundColor: SECCIONES.citas.suave }]}>
+                <Icono nombre="citas" color={SECCIONES.citas.oscuro} tamano={20} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.titulo}>{item.data.titulo}</Text>
                 <Text style={styles.subtitulo}>
@@ -87,17 +102,20 @@ export default function HistorialScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAFAFA" },
-  empty: { textAlign: "center", color: "#333", marginTop: 20, fontSize: 16 },
+  container: { flex: 1, backgroundColor: N.fondo },
+  empty: { textAlign: "center", color: N.texto2, marginTop: 20, fontSize: 15 },
   row: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: N.superficie,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: N.borde,
     padding: 14,
     marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
   },
-  icon: { fontSize: 20, marginRight: 12 },
-  titulo: { fontSize: 15, fontWeight: "600", color: "#222" },
-  subtitulo: { fontSize: 14, color: "#333", marginTop: 2 },
+  icon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  titulo: { fontSize: 16, fontWeight: "800", color: N.texto },
+  subtitulo: { fontSize: 14, color: N.texto2, marginTop: 2 },
 });

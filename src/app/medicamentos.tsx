@@ -20,6 +20,9 @@ import {
 import { cancelarNotificacion, programarMedicamento } from "../notificaciones";
 import { registrarEvento } from "../analytics";
 import Ayuda from "../components/Ayuda";
+import EncabezadoSeccion from "../components/EncabezadoSeccion";
+import Icono from "../components/Icono";
+import { N, SECCIONES } from "../constants/numa";
 import SelectorPersona from "../components/SelectorPersona";
 
 export default function MedicamentosScreen() {
@@ -76,33 +79,39 @@ export default function MedicamentosScreen() {
 
   const formulario = (
     <>
-      <Text style={styles.title}>Administrar medicamentos</Text>
+      <EncabezadoSeccion
+        seccion={SECCIONES.medicamentos}
+        icono="medicamentos"
+        titulo="Tus medicamentos"
+        texto="Agrega cada medicina y yo te aviso a la hora exacta de cada toma."
+      />
       <View style={styles.form}>
         <SelectorPersona personas={personas} valor={personaId} onChange={setPersonaId} />
         <TextInput
           style={styles.input}
           placeholder="Nombre (ej. Paracetamol)"
-          placeholderTextColor="#666"
+          placeholderTextColor="#8A8F98"
           value={nombre}
           onChangeText={setNombre}
         />
         <TextInput
           style={styles.input}
           placeholder="Dosis (ej. 500mg)"
-          placeholderTextColor="#666"
+          placeholderTextColor="#8A8F98"
           value={dosis}
           onChangeText={setDosis}
         />
         <TextInput
           style={styles.input}
           placeholder="Cada cuántas horas (ej. 8)"
-          placeholderTextColor="#666"
+          placeholderTextColor="#8A8F98"
           value={frecuencia}
           onChangeText={setFrecuencia}
           keyboardType="numeric"
         />
         <Pressable style={styles.addButton} onPress={handleAgregar}>
-          <Text style={styles.addButtonText}>+ Agregar medicamento</Text>
+          <Icono nombre="agregar" color="#FFFFFF" tamano={20} />
+          <Text style={styles.addButtonText}>Agregar medicamento</Text>
         </Pressable>
       </View>
     </>
@@ -112,7 +121,7 @@ export default function MedicamentosScreen() {
     <View style={styles.container}>
       <Ayuda
         screenKey="medicamentos"
-        titulo="💊 Administrar medicamentos"
+        titulo="Administrar medicamentos"
         texto="Aquí agregas cada medicamento con su nombre, dosis y cada cuántas horas se toma. Numa te va a avisar solo cuando toque la siguiente dosis (y puede decirte en voz alta qué medicamento es, desde Ajustes). Para borrar uno, toca 'Eliminar' en la lista."
       />
       <FlatList
@@ -124,17 +133,24 @@ export default function MedicamentosScreen() {
         contentContainerStyle={{ paddingBottom: 40 }}
         renderItem={({ item }) => (
           <View style={styles.row}>
+            <View style={styles.rowIcono}>
+              <Icono nombre="medicamentos" color={SECCIONES.medicamentos.oscuro} tamano={22} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>{item.nombre}</Text>
               <Text style={styles.rowSubtitle}>
                 {item.dosis ? `${item.dosis} · ` : ""}cada {item.frecuencia_horas}h
               </Text>
               {item.persona_nombre ? (
-                <Text style={styles.rowPersona}>👤 {item.persona_nombre}</Text>
+                <Text style={styles.rowPersona}>Para {item.persona_nombre}</Text>
               ) : null}
             </View>
-            <Pressable onPress={() => handleEliminar(item)}>
-              <Text style={styles.deleteText}>Eliminar</Text>
+            <Pressable
+              onPress={() => handleEliminar(item)}
+              style={styles.deleteButton}
+              accessibilityLabel={`Eliminar ${item.nombre}`}
+            >
+              <Icono nombre="borrar" color={SECCIONES.seguimiento.oscuro} tamano={20} />
             </Pressable>
           </View>
         )}
@@ -144,37 +160,66 @@ export default function MedicamentosScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FAFAFA", paddingTop: 20, paddingHorizontal: 20 },
-  title: { fontSize: 24, fontWeight: "700", color: "#222", marginBottom: 20 },
-  form: { backgroundColor: "#fff", borderRadius: 16, padding: 16, marginBottom: 20 },
+  container: { flex: 1, backgroundColor: N.fondo, paddingTop: 16, paddingHorizontal: 20 },
+  form: {
+    backgroundColor: N.superficie,
+    borderRadius: N.radio,
+    borderWidth: 1,
+    borderColor: N.borde,
+    padding: 16,
+    marginBottom: 20,
+  },
   input: {
     borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderColor: N.borde,
+    backgroundColor: N.fondo,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     marginBottom: 10,
     fontSize: 15,
+    color: N.texto,
   },
   addButton: {
-    backgroundColor: "#5B8DEF",
-    borderRadius: 10,
-    paddingVertical: 12,
+    backgroundColor: SECCIONES.medicamentos.color,
+    borderRadius: 18,
+    minHeight: 54,
+    flexDirection: "row",
+    gap: 8,
     alignItems: "center",
+    justifyContent: "center",
     marginTop: 4,
   },
-  addButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  empty: { textAlign: "center", color: "#222", marginTop: 20 },
+  addButtonText: { color: "#fff", fontWeight: "800", fontSize: 16 },
+  empty: { textAlign: "center", color: N.texto2, marginTop: 20, fontSize: 15 },
   row: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
+    backgroundColor: N.superficie,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: N.borde,
     padding: 14,
     marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
   },
-  rowTitle: { fontSize: 16, fontWeight: "600", color: "#222" },
-  rowSubtitle: { fontSize: 13, color: "#333", marginTop: 2 },
-  rowPersona: { fontSize: 13, color: "#5B8DEF", marginTop: 3, fontWeight: "600" },
-  deleteText: { color: "#E0708A", fontWeight: "600", fontSize: 13 },
+  rowIcono: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: SECCIONES.medicamentos.suave,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowTitle: { fontSize: 17, fontWeight: "800", color: N.texto },
+  rowSubtitle: { fontSize: 14, color: N.texto2, marginTop: 2 },
+  rowPersona: { fontSize: 13, color: SECCIONES.medicamentos.oscuro, marginTop: 3, fontWeight: "700" },
+  deleteButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: SECCIONES.seguimiento.suave,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });
